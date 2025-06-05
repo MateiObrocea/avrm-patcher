@@ -47,7 +47,7 @@ def load_experiment_set(path: Path) -> list[Experiment] | None:
     root_experiment = load_scenario(path)
     if root_experiment is None:
         return None
-    scenarios = [load_scenario(p) for p in root_experiment.get_config_roots()]
+    scenarios = [s for p in root_experiment.get_config_roots() if (s := load_scenario(p)) is not None]
     for scenario in scenarios:
         if scenario.name != root_experiment.name:
             scenario.name = os.path.join(root_experiment.name, scenario.name)

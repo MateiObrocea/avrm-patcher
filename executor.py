@@ -23,9 +23,8 @@ def execute_prompt(model: str, prompt: str, temperature: float, top_p: float) ->
         }
     )
 
-    output_text = result['message']['content']
     return {
-        'output': output_text,
+        'output': result['message']['content'],
         'model': model,
         'temperature': temperature,
         'top_p': top_p,
