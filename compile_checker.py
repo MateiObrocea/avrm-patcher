@@ -1,5 +1,6 @@
 from pathlib import Path
 import py_compile
+import subprocess
 
 
 class CheckResult:
@@ -26,6 +27,24 @@ def check_python_file(patch_file: Path) -> str | None:
 
 
 def check_c_file(patch_file: Path) -> str | None:
+    output_file = patch_file.with_suffix('.out')
+    cmd = [
+        "gcc",
+        "-g",
+        "-O",
+        "-c",
+        "-o",
+        str(output_file),
+        str(patch_file),
+    ]
+
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            return result.stderr.strip()
+    except Exception as e:
+        return str(e)
+
     return None
 
 
