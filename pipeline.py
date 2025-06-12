@@ -1,16 +1,19 @@
 from pathlib import Path
 from typing import Any
 
-import sys
 import executor
 import extractor
 import compile_checker
 from compile_checker import CheckResult
+import argparse
 
 
-def get_fix_compile_prompt(prompt: str, error: str) -> str:
-    return "The code does not compile. The compiler gives the following error:\n\n%s\n\nThe code:\n```\n%s\n```" \
-        % (error, prompt)
+def get_fix_compile_prompt(code: str, error: str, original_code) -> str:
+    return (
+        "The code does not compile, please fix it. "
+        "The compiler gives the following error:\n\n%s\n\nThe attempted fix:\n```\n%s\n```\n\n"
+        "The original code:\n```\n%s\n```") \
+        % (error, code, original_code)
 
 
 class Pipeline:
@@ -30,6 +33,8 @@ class Pipeline:
 
         prompt = input_code
         for i in range(self.max_retries):
+            print("Trying %d/%d" % (i + 1, self.max_retries))
+            print("Executing prompt on", self.model)
             prompt_output = executor.execute_prompt(self.model, prompt, self.temperature, self.top_p,
                                                     self.system_prompt)
             patch = extractor.extract_snippet(prompt_output['output'])
@@ -44,7 +49,7 @@ class Pipeline:
             if check_result.has_error:
                 print("Compiler error:")
                 print(check_result.error)
-                prompt = get_fix_compile_prompt(patch, check_result.error)
+                prompt = get_fix_compile_prompt(patch, check_result.error, input_code)
                 continue
 
             # TODO: codeql checking
@@ -56,8 +61,23 @@ class Pipeline:
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3:
-        print("Usage: python3 pipeline.py <input-file-path> <output-file-path>")
-        exit(1)
+    parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
+    parser.add_argument("input", help="Path to the input file.")
+    parser.add_argument("output", help="Path to the output file.")
 
-    Pipeline(model='qwen2.5-coder:0.5b').execute(Path(sys.argv[1]), Path(sys.argv[2]))
+    parser.add_argument("--max-retries", type=int, default=1, help="Maximum number of retries.")
+    parser.add_argument("--model", type=str, help="Model to use.")
+    parser.add_argument("--system-prompt", type=str, default=executor.DEFAULT_SYSTEM_PROMPT, help="System prompt string.")
+    parser.add_argument("--temperature", type=float, default=0.8, help="Sampling temperature.")
+    parser.add_argument("--top-p", type=float, default=1.0, help="Top-p sampling threshold.")
+
+    args = parser.parse_args()
+    pipeline = Pipeline(
+        max_retries=args.max_retries,
+        model=args.model,
+        system_prompt=args.system_prompt,
+        temperature=args.temperature,
+        top_p=args.top_p
+    )
+    pipeline.execute(input_file=Path(args.input), output_file=Path(args.output))
+
