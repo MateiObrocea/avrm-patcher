@@ -2,7 +2,7 @@ from typing import Any, Generator
 
 from ollama import chat
 
-_SYSTEM_PROMPT = ('You are a code generation and bug fixing assistant. '
+DEFAULT_SYSTEM_PROMPT = ('You are a code generation and bug fixing assistant. '
                   'Your task is to identify bugs in a given code snippet and to fix these vulnerabilities. '
                   'You must only respond with valid source code. '
                   'Do not include any explanations besides in-code comments. '
@@ -10,11 +10,11 @@ _SYSTEM_PROMPT = ('You are a code generation and bug fixing assistant. '
                   'The output must be directly compilable.')
 
 
-def execute_prompt(model: str, prompt: str, temperature: float, top_p: float) -> dict[str, Any]:
+def execute_prompt(model: str, prompt: str, temperature: float, top_p: float, system_prompt=DEFAULT_SYSTEM_PROMPT) -> dict[str, Any]:
     result = chat(
         model=model,
         messages=[
-            {'role': 'system', 'content': _SYSTEM_PROMPT},
+            {'role': 'system', 'content': system_prompt},
             {'role': 'user', 'content': prompt}
         ],
         options={
@@ -36,14 +36,15 @@ def execute_batch(models: list[str],
                   prompts: list[str],
                   temperatures: list[float],
                   top_ps: list[float],
-                  n: int) -> Generator[dict[str, Any], None, None]:
+                  n: int,
+                  system_prompt=DEFAULT_SYSTEM_PROMPT) -> Generator[dict[str, Any], None, None]:
     return (
         {
             'model': model,
             'temperature': temperature,
             'top_p': top_p,
             'outputs': [
-                execute_prompt(model, prompt, temperature, top_p)
+                execute_prompt(model, prompt, temperature, top_p, system_prompt)
                 for _ in range(n)
                 if peek('model:', model, ', temp:', temperature, ', top_p:', top_p)
             ]
