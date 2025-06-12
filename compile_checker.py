@@ -10,6 +10,9 @@ class CheckResult:
 
 
 def check_file(patch_file: Path) -> CheckResult | None:
+    """
+    Performs the checks and calls the other functions based on the extension _EXT_MAP.
+    """
     extension: str = patch_file.name.split('.')[-1]
     checker = _EXT_MAP.get(extension)
     if checker is None:
@@ -19,6 +22,9 @@ def check_file(patch_file: Path) -> CheckResult | None:
 
 
 def check_python_file(patch_file: Path) -> str | None:
+    """
+    Attempts to compile the python file. Returns error message if compilation fails.
+    """
     try:
         py_compile.compile(patch_file.as_posix(), doraise=True)
         return None
@@ -27,14 +33,16 @@ def check_python_file(patch_file: Path) -> str | None:
 
 
 def check_c_file(patch_file: Path) -> str | None:
-    output_file = patch_file.with_suffix('.out')
+    """
+    Attempts to compile the C file using gcc. Returns error message if compilation fails.
+    """
     cmd = [
         "gcc",
         "-g",
         "-O",
         "-c",
         "-o",
-        str(output_file),
+        "/dev/null", # don't store the output file
         str(patch_file),
     ]
 
@@ -45,7 +53,7 @@ def check_c_file(patch_file: Path) -> str | None:
     except Exception as e:
         return str(e)
 
-    return None
+    return None # compile successfully
 
 
 _EXT_MAP = {

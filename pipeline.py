@@ -34,6 +34,7 @@ class Pipeline:
                                                     self.system_prompt)
             patch = extractor.extract_snippet(prompt_output['output'])
             if not patch:
+                print("broken patch. retrying...")
                 continue
 
             with open(output_file, "w") as o:
