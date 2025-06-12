@@ -5,7 +5,7 @@
 1. Input buggy code
 2. Generate potential patch with LLM
 3. Extract patch from output
-    - (Regenerate original patch)
+    - (Regenerate original patch if failure)
 4. Test patch (python or c compiler)
     - (Regenerate patch based on error, back to step 3)
 5. Test patch (codeql) -> get vulnerabilities / functional issues
