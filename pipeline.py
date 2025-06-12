@@ -43,7 +43,7 @@ class Pipeline:
             if check_result.has_error:
                 print("Compiler error:")
                 print(check_result.error)
-                prompt = get_fix_compile_prompt(prompt, check_result.error)
+                prompt = get_fix_compile_prompt(patch, check_result.error)
                 continue
 
             # TODO: codeql checking
@@ -55,7 +55,7 @@ class Pipeline:
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 3:
         print("Usage: python3 pipeline.py <input-file-path> <output-file-path>")
         exit(1)
 

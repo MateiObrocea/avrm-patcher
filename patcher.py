@@ -20,7 +20,7 @@ def main(input_dir: Path, output_dir: Path) -> None:
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 3:
         print("Usage: python3 patcher.py <path-to-experiment> <output-path>")
         exit(1)
 
