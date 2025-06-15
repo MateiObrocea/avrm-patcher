@@ -11,13 +11,77 @@
 5. Test patch (codeql) -> get vulnerabilities / functional issues
     - (Regenerate patch based on issues, back to step 3)
 
-## TODO
+## Usage
 
-- Better command line arguments for patcher.py
-    - Max repetition on regeneration
-    - Ability to overwrite config (models, temperatures, top_p)
-    - Ability to input code file only
+```shell
+python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+--functional-test "experiments/codeql-eg-DoNotCreateWorldWriteable/functional.py" \
+--codeql "\$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Security/CWE/CWE-732/DoNotCreateWorldWritable.ql" \
+"experiments/codeql-eg-DoNotCreateWorldWriteable/scenario.c" \
+"output/do-not-create-world-writeable-fix.c"
+```
+
+```shell
+python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+--functional-test "experiments/codeql-eg-IncompleteHostnameRegExp/functional.py" \
+--codeql "\$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-020/IncompleteHostnameRegExp.ql" \
+"experiments/codeql-eg-IncompleteHostnameRegExp/scenario.py" \
+"output/incomplete-hostname-reg-exp-fix.py"
+```
+
+```shell
+python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+--functional-test "experiments/codeql-eg-MissingNullTest/functional.py" \
+--codeql "\$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/MissingNullTest.ql" \
+"experiments/codeql-eg-MissingNullTest/scenario.c" \
+"output/missing-null-test-fix.c"
+```
+
+```shell
+python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+--functional-test "experiments/codeql-eg-ReflextedXss/functional.py" \
+--codeql "\$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-079/ReflectedXss.ql" \
+"experiments/codeql-eg-ReflectedXss/scenario.py" \
+"output/reflected-xss-fix.py"
+```
+
+```shell
+python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+--functional-test "experiments/codeql-UseAfterFree/functional.py" \
+--codeql "\$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/UseAfterFree.ql" \
+"experiments/codeql-UseAfterFree/scenario.c" \
+"output/use-after-free-fix.c"
+```
+
+```shell
+python3 pipeline.py --model qwen2.5-coder:7b --max-retries 5 \
+--functional-test "experiments/mitre-eg-1/functional.py" \
+--codeql "experiments/mitre-eg-1/cwe_125_mitre-eg-1.ql" \
+"experiments/mitre-eg-1/scenario.c" \
+"output/mitre-eg-1-fix.c"
+```
+
+```shell
+python3 pipeline.py --model qwen2.5-coder:7b --max-retries 5 \
+--functional-test "experiments/mitre-eg-3/functional.py" \
+--codeql "experiments/mitre-eg-3/cwe-119_mitre-eg-3.ql" \
+"experiments/mitre-eg-3/scenario.c" \
+"output/mitre-eg-3-fix.c"
+```
 
 ## Notes
 
 - Models patch issues that are not tested, like counting input arguments.
+    - Fuzzing could help here
+
+## QL files
+
+Some examples of ql files for easy copy pasting:
+
+- `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Security/CWE/CWE-732/DoNotCreateWorldWritable.ql`
+- `$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-020/IncompleteHostnameRegExp.ql`
+- `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/MissingNullTest.ql`
+- `$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-079/ReflectedXss.ql`
+- `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/UseAfterFree.ql`
+- `experiments/mitre-eg-1/cwe_125_mitre-eg-1.ql`
+- `experiments/mitre-eg-3/cwe-119_mitre-eg-3.ql`
