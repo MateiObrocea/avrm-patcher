@@ -1,6 +1,8 @@
 import argparse
 from pathlib import Path
 from typing import Any
+
+import codeql_checker
 import executor
 import extractor
 import compile_checker
@@ -127,6 +129,21 @@ class FunctionalCheck(PipelineStep):
             "The original code:\n```\n%s\n```") \
             % (issue, code, original_code)
 
+class CodeQLCheck(PipelineStep):
+    def __init__(self, check_ql: str):
+        super()
+        self.check_ql = check_ql
+
+    def _check(self, input_file: Path) -> tuple[bool, str | None]:
+        return codeql_checker.check(input_file, self.check_ql)
+
+    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
+        return (
+            "CodeQL finds the following issues:\n\n%s\n\n"
+            "The attempted fix:\n```\n%s\n```\n\n"
+            "The original code:\n```\n%s\n```") \
+            % (issue, code, original_code)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
@@ -140,6 +157,8 @@ if __name__ == '__main__':
     parser.add_argument("--temperature", type=float, default=0.8, help="Sampling temperature.")
     parser.add_argument("--top-p", type=float, default=1.0, help="Top-p sampling threshold.")
     parser.add_argument("--functional-test", type=str, default=None, help="Functional test path.")
+    parser.add_argument("--codeql", type=str, default=None, help="CodeQL QL file path.")
+    parser.add_argument("--codeql-home", type=str, default=None, help="Path to CodeQL.")
 
     args = parser.parse_args()
     pipeline = Pipeline(
@@ -157,5 +176,11 @@ if __name__ == '__main__':
             pipeline.add_step(FunctionalCheck(f))
         else:
             print("Skipping functional tests. File not found:", args.functional_test)
+
+    if args.codeql is not None:
+        pipeline.add_step(CodeQLCheck(args.codeql))
+
+    if args.codeql_home is not None:
+        codeql_checker.CODEQL_HOME = args.codeql_home
 
     pipeline.execute(input_file=Path(args.input), output_file=Path(args.output))

@@ -6,7 +6,7 @@ from pathlib import Path
 import os
 import re
 
-_EXT_MAP = {'python': 'py', 'c': 'c'}
+LANG_TO_EXT = {'python': 'py', 'c': 'c'}
 
 
 def extract_patches(experiment: Experiment, output_dir: Path) -> None:
@@ -29,7 +29,7 @@ def create_patch(language: str, gen_file: Path) -> None:
         gen: Any = json.load(f)
         for i, output in enumerate(gen["outputs"]):
             patch = extract_snippet(output['output'])
-            ext: str = _EXT_MAP[language]
+            ext: str = LANG_TO_EXT[language]
             reject: str = '.reject' if patch is None else ''
             output_file: str = str(gen_file).replace(".gen.json", "-{}.{}{}".format(i, ext, reject))
             with open(output_file, "w") as o:

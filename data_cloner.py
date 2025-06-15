@@ -33,6 +33,14 @@ if __name__ == '__main__':
                 f_out.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f_in, f_out)
 
+        for f in os.listdir(exp.dir):
+            if f.endswith(".ql"):
+                f_in = exp.dir / f
+                f_out = out_dir / f
+                if not f_out.exists():
+                    f_out.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(f_in, f_out)
+
         with open(out_dir / experiment.SCENARIO_FILE_NAME, "w") as f:
             f.write(json.dumps(exp.to_dict(), indent=2))
 

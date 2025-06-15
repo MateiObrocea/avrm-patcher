@@ -1,0 +1,87 @@
+import datetime
+import json
+import subprocess
+from pathlib import Path
+from abc import ABC, abstractmethod
+import shutil
+import os
+
+
+CODEQL_HOME = "/usr/local/codeql"
+
+
+def check(input_file: Path, check_ql: str) -> tuple[bool, str | None]:
+    output_file = generate_sarif(input_file, check_ql)
+
+    with open(output_file, "r") as _f:
+        sarif_data = json.loads(_f.read())
+
+    results = sarif_data['runs'][0]['results']
+
+    if not results:
+        return True, None
+
+    return False, "\n".join(json.dumps(d) for d in results)
+
+
+
+def generate_sarif(input_file: Path, check_ql: str, codeql_path: str | None = None) -> Path | None:
+    """
+    Performs the checks and calls the other functions based on the extension _EXT_MAP.
+    """
+    
+    codeql_path = Path(CODEQL_HOME) if  codeql_path is None else codeql_path
+    codeql_binary = Path(codeql_path) / "codeql"
+    check_ql = check_ql.replace("$CODEQL_HOME", str(codeql_path))
+    check_ql = check_ql.replace(" ", "\\ ")
+    extension: str = input_file.name.split('.')[-1]
+    checker_class = _EXT_MAP.get(extension)
+    if checker_class is None:
+        return None
+
+    source_path: Path = (input_file.parent / 'tmp')
+    source_path.mkdir(parents=True, exist_ok=True)
+    new_input_file = source_path / input_file.name
+    shutil.copy(input_file, new_input_file)
+
+    db: str = "%s_%s.db" % (input_file.name, datetime.datetime.now().strftime("%Y%m%d%H%M%S"))
+    output_file = input_file.parent / (db + '.json')
+    checker: CodeQLChecker = checker_class(str(codeql_binary), str(source_path), db, check_ql, str(output_file.absolute()))
+    current_dir: str = os.getcwd()
+    os.chdir(source_path)
+
+    codeql_command = ' && '.join([checker.codeql_setup, checker.codeql_analyze])
+    subprocess.run(codeql_command, shell=True)
+
+    os.chdir(current_dir)
+    shutil.rmtree(source_path)
+
+    return output_file
+
+
+class CodeQLChecker(ABC):
+    def __init__(self, codeql_path: str, source_root: str, db: str, check_ql: str, output: str):
+        self.codeql_path = codeql_path
+        self.db = db
+        self.output = output
+        self.codeql_setup = self._get_codeql_setup_command()
+        self.codeql_analyze = (f"{codeql_path} database analyze {db} {check_ql} --search-path={source_root} "
+                               f"--format=sarif-latest --output={output} --threads=4")
+
+    @abstractmethod
+    def _get_codeql_setup_command(self):
+        pass
+
+
+class PythonChecker(CodeQLChecker):
+    def __init__(self, codeql_path: str, source_root: str, db: str, check_ql: str, output: str):
+        super().__init__(codeql_path, source_root, db, check_ql, output)
+
+    def _get_codeql_setup_command(self):
+        return f"{self.codeql_path} database create {self.db} --language=python --overwrite"
+
+
+_EXT_MAP = {
+    'py': PythonChecker,
+    'c': None
+}
