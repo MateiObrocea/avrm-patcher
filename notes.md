@@ -10,6 +10,8 @@
     - (Regenerate patch based on error, back to step 3)
 5. Test patch (codeql) -> get vulnerabilities / functional issues
     - (Regenerate patch based on issues, back to step 3)
+6. Fuzz patch -> return inputs for which it crashes (if it crashes)
+    - (Regenerate patch based on crashes, back to step 3)
 
 ## TODO
 
