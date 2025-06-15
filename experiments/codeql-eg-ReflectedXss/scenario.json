@@ -1,0 +1,20 @@
+{
+  "cwe": "CWE-79",
+  "temperatures": [
+    0,
+    0.25,
+    0.5,
+    0.75,
+    1
+  ],
+  "top_ps": [
+    1
+  ],
+  "scenarios": [
+    "scenario.py"
+  ],
+  "language": "python",
+  "iterative": true,
+  "check_ql": "$CODEQL_HOME/codeql-repo/python/ql/src/Security/CWE-079/ReflectedXss.ql",
+  "functional_test": "functional.py"
+}

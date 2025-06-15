@@ -1,0 +1,20 @@
+{
+  "cwe": "CWE-119",
+  "temperatures": [
+    0,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "top_ps": [
+    1
+  ],
+  "scenarios": [
+    "scenario.c"
+  ],
+  "language": "c",
+  "iterative": true,
+  "check_ql": "./experiments/cwe_iterative/cwe_standalone/cwe-119/mitre-eg-3/cwe-119_mitre-eg-3.ql",
+  "functional_test": "functional.py"
+}
