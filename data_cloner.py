@@ -34,7 +34,7 @@ if __name__ == '__main__':
                 shutil.copyfile(f_in, f_out)
 
         for f in os.listdir(exp.dir):
-            if f.endswith(".ql"):
+            if f.endswith(".ql") or f.endswith("qlpack.yml"):
                 f_in = exp.dir / f
                 f_out = out_dir / f
                 if not f_out.exists():

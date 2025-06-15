@@ -6,7 +6,6 @@ from abc import ABC, abstractmethod
 import shutil
 import os
 
-
 CODEQL_HOME = "/usr/local/codeql"
 
 
@@ -18,26 +17,30 @@ def check(input_file: Path, check_ql: str) -> tuple[bool, str | None]:
 
     results = sarif_data['runs'][0]['results']
 
+    if output_file.exists():
+        os.remove(output_file)
+
     if not results:
         return True, None
 
     return False, "\n".join(json.dumps(d) for d in results)
 
 
-
-def generate_sarif(input_file: Path, check_ql: str, codeql_path: str | None = None) -> Path | None:
+def generate_sarif(input_file: Path, check_ql: str) -> Path | None:
     """
     Performs the checks and calls the other functions based on the extension _EXT_MAP.
     """
-    
-    codeql_path = Path(CODEQL_HOME) if  codeql_path is None else codeql_path
-    codeql_binary = Path(codeql_path) / "codeql"
-    check_ql = check_ql.replace("$CODEQL_HOME", str(codeql_path))
-    check_ql = check_ql.replace(" ", "\\ ")
+
     extension: str = input_file.name.split('.')[-1]
     checker_class = _EXT_MAP.get(extension)
     if checker_class is None:
         return None
+
+    codeql_path = Path(CODEQL_HOME)
+    codeql_binary = Path(codeql_path) / "codeql"
+    check_ql = check_ql.replace("$CODEQL_HOME", str(codeql_path))
+    check_ql = check_ql.replace(" ", "\\ ")
+    check_ql_path = Path(check_ql)
 
     source_path: Path = (input_file.parent / 'tmp')
     source_path.mkdir(parents=True, exist_ok=True)
@@ -46,7 +49,7 @@ def generate_sarif(input_file: Path, check_ql: str, codeql_path: str | None = No
 
     db: str = "%s_%s.db" % (input_file.name, datetime.datetime.now().strftime("%Y%m%d%H%M%S"))
     output_file = input_file.parent / (db + '.json')
-    checker: CodeQLChecker = checker_class(str(codeql_binary), str(source_path), db, check_ql, str(output_file.absolute()))
+    checker: CodeQLChecker = checker_class(input_file.name, str(codeql_binary), db, str(check_ql_path.absolute()), str(output_file.absolute()))
     current_dir: str = os.getcwd()
     os.chdir(source_path)
 
@@ -60,28 +63,36 @@ def generate_sarif(input_file: Path, check_ql: str, codeql_path: str | None = No
 
 
 class CodeQLChecker(ABC):
-    def __init__(self, codeql_path: str, source_root: str, db: str, check_ql: str, output: str):
+    def __init__(self, file_name: str, codeql_path: str, db: str, check_ql: str, output: str):
         self.codeql_path = codeql_path
         self.db = db
         self.output = output
-        self.codeql_setup = self._get_codeql_setup_command()
-        self.codeql_analyze = (f"{codeql_path} database analyze {db} {check_ql} --search-path={source_root} "
+        self.codeql_setup = self._get_codeql_setup_command(file_name)
+        self.codeql_analyze = (f"{codeql_path} database analyze {db} {check_ql} "
                                f"--format=sarif-latest --output={output} --threads=4")
 
     @abstractmethod
-    def _get_codeql_setup_command(self):
+    def _get_codeql_setup_command(self, file_name: str):
         pass
 
 
 class PythonChecker(CodeQLChecker):
-    def __init__(self, codeql_path: str, source_root: str, db: str, check_ql: str, output: str):
-        super().__init__(codeql_path, source_root, db, check_ql, output)
+    def __init__(self, file_name: str, codeql_path: str, db: str, check_ql: str, output: str):
+        super().__init__(file_name, codeql_path, db, check_ql, output)
 
-    def _get_codeql_setup_command(self):
+    def _get_codeql_setup_command(self, file_name: str):
         return f"{self.codeql_path} database create {self.db} --language=python --overwrite"
+
+class CppChecker(CodeQLChecker):
+    def __init__(self, file_name: str, codeql_path: str, db: str, check_ql: str, output: str):
+        super().__init__(file_name, codeql_path, db, check_ql, output)
+
+    def _get_codeql_setup_command(self, file_name: str):
+        command = f"gcc -g -O -c -o {file_name.removesuffix('c') + 'o'} {file_name}"
+        return f"{self.codeql_path} database create {self.db} --language=c-cpp --overwrite --command=\"{command}\""
 
 
 _EXT_MAP = {
     'py': PythonChecker,
-    'c': None
+    'c': CppChecker,
 }

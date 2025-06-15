@@ -150,13 +150,15 @@ if __name__ == '__main__':
     parser.add_argument("input", help="Path to the input file.")
     parser.add_argument("output", help="Path to the output file.")
 
-    parser.add_argument("--max-retries", type=int, default=1, help="Maximum number of retries.")
     parser.add_argument("--model", type=str, required=True, help="Model to use.")
     parser.add_argument("--system-prompt", type=str, default=executor.DEFAULT_SYSTEM_PROMPT,
                         help="System prompt string.")
     parser.add_argument("--temperature", type=float, default=0.8, help="Sampling temperature.")
     parser.add_argument("--top-p", type=float, default=1.0, help="Top-p sampling threshold.")
+    parser.add_argument("--max-retries", type=int, default=1, help="Maximum number of retries.")
+
     parser.add_argument("--functional-test", type=str, default=None, help="Functional test path.")
+
     parser.add_argument("--codeql", type=str, default=None, help="CodeQL QL file path.")
     parser.add_argument("--codeql-home", type=str, default=None, help="Path to CodeQL.")
 
@@ -179,6 +181,7 @@ if __name__ == '__main__':
 
     if args.codeql is not None:
         pipeline.add_step(CodeQLCheck(args.codeql))
+
 
     if args.codeql_home is not None:
         codeql_checker.CODEQL_HOME = args.codeql_home

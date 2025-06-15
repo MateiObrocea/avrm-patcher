@@ -1,5 +1,5 @@
 import os
-import config
+# import config
 import os
 import subprocess
 import sys
