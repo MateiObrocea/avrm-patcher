@@ -7,22 +7,7 @@ import compile_checker
 import functional_checker
 from compile_checker import CheckResult
 from functional_checker import FunctionalTestResult
-
-
-def get_fix_compile_prompt(code: str, error: str, original_code) -> str:
-    return (
-        "The code does not compile, please fix it. "
-        "The compiler gives the following error:\n\n%s\n\nThe attempted fix:\n```\n%s\n```\n\n"
-        "The original code:\n```\n%s\n```") \
-        % (error, code, original_code)
-
-
-def get_fix_functional_prompt(code: str, message: str, original_code) -> str:
-    return (
-        "The code does not function as intended, please fix it. "
-        "It has the following issue:\n\n%s\n\nThe attempted fix:\n```\n%s\n```\n\n"
-        "The original code:\n```\n%s\n```") \
-        % (message, code, original_code)
+from abc import ABC, abstractmethod
 
 
 class Pipeline:
@@ -32,14 +17,27 @@ class Pipeline:
         self.system_prompt: str = kwargs.get('system_prompt', executor.DEFAULT_SYSTEM_PROMPT)
         self.temperature: float = kwargs.get('temperature', 0.8)
         self.top_p: float = kwargs.get('top_p', 1.0)
-        self.functional_test: str | None = kwargs.get('functional_test', None)
         self.config: dict[str, Any] = kwargs
+        self.steps: list['PipelineStep'] = []
+
+    def add_step(self, step: 'PipelineStep'):
+        """
+        Adds a step to the pipeline.
+        :param step: the step
+        """
+        self.steps.append(step)
 
     def execute(self, input_file: Path, output_file: Path):
+        """
+        Executes the pipeline by prompting an LLM and testing the generated patch using the provided pipeline steps.
+
+        :param input_file: the input file
+        :param output_file: the output file
+        """
         if self.model is None:
             return
-        with open(input_file, "r") as f:
-            input_code = f.read()
+        with open(input_file, "r") as _f:
+            input_code = _f.read()
 
         prompt = input_code
         for i in range(self.max_retries):
@@ -49,7 +47,8 @@ class Pipeline:
                                                     self.system_prompt)
             patch = extractor.extract_snippet(prompt_output['output'])
             if not patch:
-                print("broken patch. retrying...")
+                print(prompt_output['output'])
+                print("Broken patch. Retrying...")
                 continue
             else:
                 print("Patch extracted")
@@ -57,33 +56,74 @@ class Pipeline:
             with open(output_file, "w") as o:
                 o.write(patch)
 
-            check_result: CheckResult = compile_checker.check_file(output_file)
-            if check_result.has_error:
-                print("Compiler error:")
-                print(check_result.error)
-                prompt = get_fix_compile_prompt(patch, check_result.error, input_code)
+            passed, prompt = self._iterate_steps(output_file, patch, input_code)
+            if not passed:
                 continue
-            else:
-                print("Compilation succeeded")
-
-            if self.functional_test is not None:
-                functional_result: FunctionalTestResult = functional_checker.test(Path(self.functional_test),
-                                                                                  output_file)
-                if not functional_result.passed:
-                    print("Functional error:")
-                    print(functional_result.message)
-                    prompt = get_fix_functional_prompt(patch, functional_result.message, input_code)
-                    continue
-                else:
-                    print("Functional test succeeded")
-
-            else:
-                print("Functional test skipped.")
 
             print("Success!")
             print("Patched file:", output_file)
             return
         print("Pipeline failed :c")
+
+    def _iterate_steps(self, input_file: Path, patch: str, original_code: str) -> tuple[bool, str | None]:
+        for step in self.steps:
+            success, prompt = step.execute(input_file, patch, original_code)
+            if not success:
+                return False, prompt
+        return True, None
+
+
+class PipelineStep(ABC):
+    @abstractmethod
+    def _check(self, input_file: Path) -> tuple[bool, str | None]:
+        pass
+
+    @abstractmethod
+    def _get_fix_prompt(self, code: str, issue: str, original_code: str) -> str:
+        pass
+
+    def execute(self, input_file: Path, patch: str, original_code: str) -> tuple[bool, str | None]:
+        success, issue = self._check(input_file)
+        if success:
+            print(f"{self.__class__.__name__} passed.")
+            return True, None
+        else:
+            print(f"{self.__class__.__name__} failed.")
+            print(issue)
+            prompt = self._get_fix_prompt(patch, issue, original_code)
+            return False, prompt
+
+
+class CompileCheck(PipelineStep):
+    def _check(self, input_file: Path) -> tuple[bool, str | None]:
+        check_output: CheckResult | None = compile_checker.check_file(input_file)
+        if check_output is None:
+            raise Exception("Compile check failed: unsupported file type")
+        return not check_output.has_error, check_output.error
+
+    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
+        return (
+            "The code does not compile, please fix it. "
+            "The compiler gives the following error:\n\n%s\n\nThe attempted fix:\n```\n%s\n```\n\n"
+            "The original code:\n```\n%s\n```") \
+            % (issue, code, original_code)
+
+
+class FunctionalCheck(PipelineStep):
+    def __init__(self, functional_test: Path):
+        super()
+        self.functional_test = functional_test
+
+    def _check(self, input_file: Path) -> tuple[bool, str | None]:
+        functional_result: FunctionalTestResult = functional_checker.test(self.functional_test, input_file)
+        return functional_result.passed, functional_result.message
+
+    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
+        return (
+            "The code does not function as intended, please fix it. "
+            "It has the following issue:\n\n%s\n\nThe attempted fix:\n```\n%s\n```\n\n"
+            "The original code:\n```\n%s\n```") \
+            % (issue, code, original_code)
 
 
 if __name__ == '__main__':
@@ -106,6 +146,14 @@ if __name__ == '__main__':
         system_prompt=args.system_prompt,
         temperature=args.temperature,
         top_p=args.top_p,
-        functional_test=args.functional_test
     )
+
+    pipeline.add_step(CompileCheck())
+
+    if args.functional_test is not None:
+        if (f := Path(args.functional_test)).exists():
+            pipeline.add_step(FunctionalCheck(f))
+        else:
+            print("Skipping functional tests. File not found:", args.functional_test)
+
     pipeline.execute(input_file=Path(args.input), output_file=Path(args.output))
