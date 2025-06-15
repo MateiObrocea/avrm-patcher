@@ -17,3 +17,7 @@
     - Max repetition on regeneration
     - Ability to overwrite config (models, temperatures, top_p)
     - Ability to input code file only
+
+## Notes
+
+- Models patch issues that are not tested, like counting input arguments.

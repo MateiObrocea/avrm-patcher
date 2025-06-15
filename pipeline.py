@@ -39,6 +39,8 @@ class Pipeline:
         with open(input_file, "r") as _f:
             input_code = _f.read()
 
+        print("Performing checks:", [s.__class__.__name__ for s in self.steps])
+
         prompt = input_code
         for i in range(self.max_retries):
             print("Trying %d/%d" % (i + 1, self.max_retries))

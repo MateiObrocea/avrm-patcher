@@ -1,1 +1,4 @@
+Flask==3.1.1
+MarkupSafe==3.0.2
+MySQL-python==1.2.5
 ollama==0.5.1
