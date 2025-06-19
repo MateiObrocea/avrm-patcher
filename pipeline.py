@@ -1,4 +1,5 @@
 import argparse
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +130,7 @@ class FunctionalCheck(PipelineStep):
             "The original code:\n```\n%s\n```") \
             % (issue, code, original_code)
 
+
 class CodeQLCheck(PipelineStep):
     def __init__(self, check_ql: str):
         super()
@@ -182,8 +184,13 @@ if __name__ == '__main__':
     if args.codeql is not None:
         pipeline.add_step(CodeQLCheck(args.codeql))
 
-
     if args.codeql_home is not None:
         codeql_checker.CODEQL_HOME = args.codeql_home
+        if not Path(codeql_checker.CODEQL_HOME).exists():
+            print(f"CodeQL not found at {codeql_checker.CODEQL_HOME}")
+            sys.exit(1)
+    elif not Path(codeql_checker.CODEQL_HOME).exists():
+        print("CodeQL not found, please set using --codeql-home")
+        sys.exit(1)
 
     pipeline.execute(input_file=Path(args.input), output_file=Path(args.output))
