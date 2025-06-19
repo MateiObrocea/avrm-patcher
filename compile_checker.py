@@ -41,6 +41,7 @@ def check_c_file(patch_file: Path) -> str | None:
         "-g",
         "-O",
         "-c",
+        "-Werror",
         "-o",
         "/dev/null", # don't store the output file
         str(patch_file),
