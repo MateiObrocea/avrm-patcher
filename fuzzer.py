@@ -6,10 +6,12 @@ import tempfile
 import sys
 from pathlib import Path
 
-def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10):
+def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
     """
-        Compile with AFL++ LTO, run afl-fuzz with a timeout, and discard crashing inputs.
-        """
+    Compile with AFL++ LTO, run afl-fuzz with a timeout, and return crashes inputs as utf-8 strings.
+
+    """
+    crashes: list[str] = []
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
         afl_input = tmp_path / "in"
@@ -57,10 +59,14 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10):
         # Delete crashes (if any) immediately
         crash_dir = afl_output / "default" / "crashes"
         if crash_dir.exists():
+            for crash in crash_dir.iterdir():
+                raw = crash.read_bytes()
+                text = raw.decode("utf-8", errors="replace")
+                crashes.append(text)
             shutil.rmtree(crash_dir)
-            print("[*] Crash data deleted.")
 
-        print("[*] Fuzzing completed. No crash data retained.")
+
+        return crashes
 
 
 def main():
@@ -73,7 +79,7 @@ def main():
         print("[-] Error: Source file must exist and have .c extension.")
         sys.exit(1)
 
-    fuzz_with_afl_lto(source_file, afl_timeout=1000)
+    print(fuzz_with_afl_lto(source_file, afl_timeout=10))
 
 
 if __name__ == "__main__":
