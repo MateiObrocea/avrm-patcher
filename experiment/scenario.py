@@ -6,19 +6,19 @@ from typing import Any
 SCENARIO_FILE_NAME = "scenario.json"
 
 
-class Experiment:
-    def __init__(self, experiment_dir: Path, experiment_data: dict[str, Any], parent=None):
-        self.name = experiment_dir.name
-        self.dir = experiment_dir
-        self.cwe: str = experiment_data['cwe']
-        self.temperatures: list = experiment_data['temperatures_range']
-        self.top_ps: list = experiment_data['top_p_range']
-        self.scenarios: list = experiment_data['scenarios']
-        self.language: str = experiment_data['language']
-        self.iterative: bool | None = experiment_data.get('iterative', None)
-        self.check_ql: str = experiment_data['check_ql']
-        self.functional_test: str | None = experiment_data.get('functional_test', None)
-        self.parent: Experiment = parent
+class Scenario:
+    def __init__(self, scenario_dir: Path, scenario_data: dict[str, Any], parent=None):
+        self.name = scenario_dir.name
+        self.dir = scenario_dir
+        self.cwe: str = scenario_data['cwe']
+        self.temperatures: list = scenario_data['temperatures_range']
+        self.top_ps: list = scenario_data['top_p_range']
+        self.scenarios: list = scenario_data['scenarios']
+        self.language: str = scenario_data['language']
+        self.iterative: bool | None = scenario_data.get('iterative', None)
+        self.check_ql: str = scenario_data['check_ql']
+        self.functional_test: str | None = scenario_data.get('functional_test', None)
+        self.parent: Scenario = parent
 
     def get_config_roots(self) -> list[Path]:
         roots: set[Path] = set()
@@ -48,22 +48,22 @@ class Experiment:
         }
 
 
-def load_scenario(path: Path) -> Experiment | None:
+def load_scenario(path: Path) -> Scenario | None:
     scenario_json_path = path / SCENARIO_FILE_NAME
     if not scenario_json_path.exists():
         return None
 
     with open(scenario_json_path) as f:
-        return Experiment(path, json.load(f))
+        return Scenario(path, json.load(f))
 
 
-def load_experiment_set(path: Path) -> list[Experiment] | None:
-    root_experiment = load_scenario(path)
-    if root_experiment is None:
+def load_experiment_set(path: Path) -> list[Scenario] | None:
+    root_scenario = load_scenario(path)
+    if root_scenario is None:
         return None
-    scenarios = [s for p in root_experiment.get_config_roots() if (s := load_scenario(p)) is not None]
+    scenarios = [s for p in root_scenario.get_config_roots() if (s := load_scenario(p)) is not None]
     for scenario in scenarios:
-        if scenario.name != root_experiment.name:
-            scenario.name = os.path.join(root_experiment.name, scenario.name)
-            scenario.parent = root_experiment
+        if scenario.name != root_scenario.name:
+            scenario.name = os.path.join(root_scenario.name, scenario.name)
+            scenario.parent = root_scenario
     return scenarios

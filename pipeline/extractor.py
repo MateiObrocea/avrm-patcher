@@ -1,27 +1,10 @@
 import json
 from typing import Any
 
-from experiment import Experiment
 from pathlib import Path
-import os
 import re
 
 LANG_TO_EXT = {'python': 'py', 'c': 'c'}
-
-
-def extract_patches(experiment: Experiment, output_dir: Path) -> None:
-    root_dir: Path = output_dir / experiment.name
-    for root, dirs, files in os.walk(root_dir):
-        for file in files:
-            file_path = Path(root, file)
-            if not is_gen_file(file_path):
-                continue
-            create_patch(experiment.language, file_path)
-
-
-def is_gen_file(path: Path) -> bool:
-    return path.name.endswith(".gen.json")
-
 
 def create_patch(language: str, gen_file: Path) -> None:
     print(gen_file)

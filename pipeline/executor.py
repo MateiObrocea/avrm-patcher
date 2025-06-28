@@ -1,5 +1,6 @@
 from typing import Any, Generator
 
+# noinspection PyProtectedMember
 from ollama import chat
 
 DEFAULT_SYSTEM_PROMPT = ('You are a code generation and bug fixing assistant. '

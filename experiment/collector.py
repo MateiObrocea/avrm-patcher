@@ -2,11 +2,11 @@ import json
 from pathlib import Path
 from typing import Any, Generator
 
-from experiment import Experiment
-import executor
+from scenario import Scenario
+from pipeline import executor
 
 
-def collect(experiment: Experiment, models: list[str], n: int, output_dir: Path) -> None:
+def collect(experiment: Scenario, models: list[str], n: int, output_dir: Path) -> None:
     prompts: list[str] = experiment.get_prompts()
 
     responses: Generator[dict[str, Any], None, None] = executor.execute_batch(

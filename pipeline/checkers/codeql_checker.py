@@ -6,7 +6,25 @@ from abc import ABC, abstractmethod
 import shutil
 import os
 
+from pipeline.pipeline_step import PipelineStep
+
 CODEQL_HOME = "/usr/local/codeql"
+
+
+class CodeQLCheck(PipelineStep):
+    def __init__(self, check_ql: str):
+        super()
+        self.check_ql = check_ql
+
+    def _check(self, input_file: Path) -> tuple[bool, str | None]:
+        return check(input_file, self.check_ql)
+
+    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
+        return (
+            "CodeQL finds the following issues:\n\n%s\n\n"
+            "The attempted fix:\n```\n%s\n```\n\n"
+            "The original code:\n```\n%s\n```") \
+            % (issue, code, original_code)
 
 
 def check(input_file: Path, check_ql: str) -> tuple[bool, str | None]:

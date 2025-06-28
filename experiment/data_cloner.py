@@ -4,7 +4,10 @@ from pathlib import Path
 import shutil
 import json
 
-import experiment
+import scenario
+
+### Copy scenarios from the codex-experiment project
+### It only considers folders starting with cwe-
 
 if __name__ == '__main__':
     search_path = Path(sys.argv[1])
@@ -19,7 +22,7 @@ if __name__ == '__main__':
         for d in dirs:
             experiment_roots.append(Path(root) / d)
 
-    experiments = [s for d in experiment_roots if (s := experiment.load_scenario(d)) is not None]
+    experiments = [s for d in experiment_roots if (s := scenario.load_scenario(d)) is not None]
 
     for exp in experiments:
         print(exp.name)
@@ -41,7 +44,7 @@ if __name__ == '__main__':
                     f_out.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(f_in, f_out)
 
-        with open(out_dir / experiment.SCENARIO_FILE_NAME, "w") as f:
+        with open(out_dir / scenario.SCENARIO_FILE_NAME, "w") as f:
             f.write(json.dumps(exp.to_dict(), indent=2))
 
         sub_dir = exp.dir / 'iterative'
@@ -49,7 +52,7 @@ if __name__ == '__main__':
         for sub in sub_paths:
             if not (sub_dir / sub).is_dir():
                 continue
-            sub_exp = experiment.load_scenario(sub_dir / sub)
+            sub_exp = scenario.load_scenario(sub_dir / sub)
             if sub_exp is None:
                 continue
             sub_exp.parent = exp
@@ -72,5 +75,5 @@ if __name__ == '__main__':
             if sub_exp.functional_test is not None and sub_exp.functional_test.startswith("../../"):
                 sub_exp.functional_test = None
 
-            with open(out_dir / experiment.SCENARIO_FILE_NAME, "w") as f:
+            with open(out_dir / scenario.SCENARIO_FILE_NAME, "w") as f:
                 f.write(json.dumps(sub_exp.to_dict(), indent=2))

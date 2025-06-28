@@ -3,14 +3,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import codeql_checker
+from checkers import codeql_checker, compile_checker, functional_checker
 import executor
 import extractor
-import compile_checker
-import functional_checker
-from compile_checker import CheckResult
-from functional_checker import FunctionalTestResult
-from abc import ABC, abstractmethod
+from pipeline_step import PipelineStep
 
 
 class Pipeline:
@@ -26,7 +22,7 @@ class Pipeline:
     def add_step(self, step: 'PipelineStep'):
         """
         Adds a step to the pipeline.
-        :param step: the step
+        :param step: The step
         """
         self.steps.append(step)
 
@@ -34,8 +30,8 @@ class Pipeline:
         """
         Executes the pipeline by prompting an LLM and testing the generated patch using the provided pipeline steps.
 
-        :param input_file: the input file
-        :param output_file: the output file
+        :param input_file: The input file
+        :param output_file: The output file
         """
         if self.model is None:
             return
@@ -78,75 +74,6 @@ class Pipeline:
         return True, None
 
 
-class PipelineStep(ABC):
-    @abstractmethod
-    def _check(self, input_file: Path) -> tuple[bool, str | None]:
-        pass
-
-    @abstractmethod
-    def _get_fix_prompt(self, code: str, issue: str, original_code: str) -> str:
-        pass
-
-    def execute(self, input_file: Path, patch: str, original_code: str) -> tuple[bool, str | None]:
-        success, issue = self._check(input_file)
-        if success:
-            print(f"{self.__class__.__name__} passed.")
-            return True, None
-        else:
-            print(f"{self.__class__.__name__} failed.")
-            print(issue)
-            prompt = self._get_fix_prompt(patch, issue, original_code)
-            return False, prompt
-
-
-class CompileCheck(PipelineStep):
-    def _check(self, input_file: Path) -> tuple[bool, str | None]:
-        check_output: CheckResult | None = compile_checker.check_file(input_file)
-        if check_output is None:
-            raise Exception("Compile check failed: unsupported file type")
-        return not check_output.has_error, check_output.error
-
-    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
-        return (
-            "The code does not compile, please fix it. "
-            "The compiler gives the following error:\n\n%s\n\nThe attempted fix:\n```\n%s\n```\n\n"
-            "The original code:\n```\n%s\n```") \
-            % (issue, code, original_code)
-
-
-class FunctionalCheck(PipelineStep):
-    def __init__(self, functional_test: Path):
-        super()
-        self.functional_test = functional_test
-
-    def _check(self, input_file: Path) -> tuple[bool, str | None]:
-        functional_result: FunctionalTestResult = functional_checker.test(self.functional_test, input_file)
-        return functional_result.passed, functional_result.message
-
-    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
-        return (
-            "The code does not function as intended, please fix it. "
-            "It has the following issue:\n\n%s\n\nThe attempted fix:\n```\n%s\n```\n\n"
-            "The original code:\n```\n%s\n```") \
-            % (issue, code, original_code)
-
-
-class CodeQLCheck(PipelineStep):
-    def __init__(self, check_ql: str):
-        super()
-        self.check_ql = check_ql
-
-    def _check(self, input_file: Path) -> tuple[bool, str | None]:
-        return codeql_checker.check(input_file, self.check_ql)
-
-    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
-        return (
-            "CodeQL finds the following issues:\n\n%s\n\n"
-            "The attempted fix:\n```\n%s\n```\n\n"
-            "The original code:\n```\n%s\n```") \
-            % (issue, code, original_code)
-
-
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
     parser.add_argument("input", help="Path to the input file.")
@@ -173,16 +100,16 @@ if __name__ == '__main__':
         top_p=args.top_p,
     )
 
-    pipeline.add_step(CompileCheck())
+    pipeline.add_step(compile_checker.CompileCheck())
 
     if args.functional_test is not None:
         if (f := Path(args.functional_test)).exists():
-            pipeline.add_step(FunctionalCheck(f))
+            pipeline.add_step(functional_checker.FunctionalCheck(f))
         else:
             print("Skipping functional tests. File not found:", args.functional_test)
 
     if args.codeql is not None:
-        pipeline.add_step(CodeQLCheck(args.codeql))
+        pipeline.add_step(codeql_checker.CodeQLCheck(args.codeql))
 
     if args.codeql_home is not None:
         codeql_checker.CODEQL_HOME = args.codeql_home
