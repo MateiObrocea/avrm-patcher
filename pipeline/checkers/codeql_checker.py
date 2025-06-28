@@ -50,7 +50,7 @@ def generate_sarif(input_file: Path, check_ql: str) -> Path | None:
     """
 
     extension: str = input_file.name.split('.')[-1]
-    checker_class = _EXT_MAP.get(extension)
+    checker_class = EXT_TO_CHECK.get(extension)
     if checker_class is None:
         return None
 
@@ -67,7 +67,8 @@ def generate_sarif(input_file: Path, check_ql: str) -> Path | None:
 
     db: str = "%s_%s.db" % (input_file.name, datetime.datetime.now().strftime("%Y%m%d%H%M%S"))
     output_file = input_file.parent / (db + '.json')
-    checker: CodeQLChecker = checker_class(input_file.name, str(codeql_binary), db, str(check_ql_path.absolute()), str(output_file.absolute()))
+    checker: CodeQLChecker = checker_class(input_file.name, str(codeql_binary), db, str(check_ql_path.absolute()),
+                                           str(output_file.absolute()))
     current_dir: str = os.getcwd()
     os.chdir(source_path)
 
@@ -101,6 +102,7 @@ class PythonChecker(CodeQLChecker):
     def _get_codeql_setup_command(self, file_name: str):
         return f"{self.codeql_path} database create {self.db} --language=python --overwrite"
 
+
 class CppChecker(CodeQLChecker):
     def __init__(self, file_name: str, codeql_path: str, db: str, check_ql: str, output: str):
         super().__init__(file_name, codeql_path, db, check_ql, output)
@@ -110,7 +112,7 @@ class CppChecker(CodeQLChecker):
         return f"{self.codeql_path} database create {self.db} --language=c-cpp --overwrite --command=\"{command}\""
 
 
-_EXT_MAP = {
+EXT_TO_CHECK = {
     'py': PythonChecker,
     'c': CppChecker,
 }

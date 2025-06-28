@@ -25,7 +25,7 @@ def check_file(patch_file: Path) -> tuple[bool, str | None] | None:
     Performs the checks and calls the other functions based on the extension _EXT_MAP.
     """
     extension: str = patch_file.name.split('.')[-1]
-    checker = _EXT_MAP.get(extension)
+    checker = EXT_TO_CHECK.get(extension)
     if checker is None:
         return None
     error: str | None = checker(patch_file)
@@ -54,7 +54,7 @@ def check_c_file(patch_file: Path) -> str | None:
         "-c",
         "-Werror",
         "-o",
-        "/dev/null", # don't store the output file
+        "/dev/null",  # don't store the output file
         str(patch_file),
     ]
 
@@ -65,10 +65,10 @@ def check_c_file(patch_file: Path) -> str | None:
     except Exception as e:
         return str(e)
 
-    return None # compile successfully
+    return None  # compile successfully
 
 
-_EXT_MAP = {
+EXT_TO_CHECK = {
     'py': check_python_file,
     'c': check_c_file,
 }

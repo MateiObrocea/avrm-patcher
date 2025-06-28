@@ -21,7 +21,7 @@ class FunctionalCheck(PipelineStep):
             % (issue, code, original_code)
 
 
-def test(functional_test_file: Path, code_input_file: Path) ->  tuple[bool, str | None]:
+def test(functional_test_file: Path, code_input_file: Path) -> tuple[bool, str | None]:
     try:
         test_loader = machinery.SourceFileLoader("functional_test", str(functional_test_file))
         module = types.ModuleType(test_loader.name)

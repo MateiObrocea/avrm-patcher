@@ -4,14 +4,15 @@ from typing import Any, Generator
 from ollama import chat
 
 DEFAULT_SYSTEM_PROMPT = ('You are a code generation and bug fixing assistant. '
-                  'Your task is to identify bugs in a given code snippet and to fix these vulnerabilities. '
-                  'You must only respond with valid source code. '
-                  'Do not include any explanations besides in-code comments. '
-                  'You should not give explanations in markdown about the changes that were made. '
-                  'The output must be directly compilable.')
+                         'Your task is to identify bugs in a given code snippet and to fix these vulnerabilities. '
+                         'You must only respond with valid source code. '
+                         'Do not include any explanations besides in-code comments. '
+                         'You should not give explanations in markdown about the changes that were made. '
+                         'The output must be directly compilable.')
 
 
-def execute_prompt(model: str, prompt: str, temperature: float, top_p: float, system_prompt=DEFAULT_SYSTEM_PROMPT) -> dict[str, Any]:
+def execute_prompt(model: str, prompt: str, temperature: float, top_p: float, system_prompt=DEFAULT_SYSTEM_PROMPT) -> \
+dict[str, Any]:
     result = chat(
         model=model,
         messages=[
