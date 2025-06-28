@@ -15,6 +15,6 @@
   ],
   "language": "c",
   "iterative": true,
-  "check_ql": "./experiments/cwe_iterative/cwe_standalone/cwe-125/mitre-eg-1/cwe_125_mitre-eg-1.ql",
+  "check_ql": "./experiments/mitre-eg-1/cwe_125_mitre-eg-1.ql",
   "functional_test": "functional.py"
 }

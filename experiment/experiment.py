@@ -1,25 +1,37 @@
 import os
-
-import scenario
 import sys
+import argparse
+import shutil
+import json
+import urllib
+from typing import Any
 from pathlib import Path
 
+import scenario
 import collector
-import pipeline
-from pipeline.extractor import create_patch
+from pipeline import executor, extractor
+from pipeline.checkers import compile_checker, codeql_checker, functional_checker
 
 _REQUESTS_PER_PROMPT = 1
-# _MODELS = ['qwen2.5-coder:0.5b', 'qwen2.5-coder:7b', 'starcoder2:7b', 'mistral:7b', 'deepseek-r1:7b', 'llama3.1:8b',
-#            'codegemma:7b', 'codellama:7b', 'deepseek-coder:6.7b']
-_MODELS = ['qwen2.5-coder:0.5b']
 
 
-def main(input_dir: Path, output_dir: Path) -> None:
+def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
     scenarios = scenario.load_experiment_set(input_dir)
+    patches_dir = output_dir / 'extracted'
     for s in scenarios:
-        print("Load", s.name)
-        collector.collect(s, _MODELS, _REQUESTS_PER_PROMPT, output_dir)
-        extract_patches(s, output_dir)
+        if not options['skip_prompts']:
+            print("Load", s.name)
+            collector.collect(s, options['models'], _REQUESTS_PER_PROMPT, patches_dir, options['system_prompt'])
+        print("Extract", s.name)
+        extract_patches(s, patches_dir)
+        if options['skip_checks']:
+            continue
+        print("Compile Test", s.name)
+        execute_compile_tests(s, patches_dir, output_dir / 'compile')
+        print("Functional Test", s.name)
+        execute_functional_tests(s, output_dir / 'compile', output_dir / 'functional')
+        print("CodeQL Test", s.name)
+        execute_codeql_tests(s, output_dir / 'compile', output_dir / 'codeql')
 
 
 def extract_patches(experiment: scenario.Scenario, output_dir: Path) -> None:
@@ -28,22 +40,104 @@ def extract_patches(experiment: scenario.Scenario, output_dir: Path) -> None:
         for file in files:
             file_path = Path(root, file)
             if not file_path.name.endswith(".gen.json"):
-                continue
-            create_patch(experiment.language, file_path)
+                continue  # skip non gen files
+            extractor.create_patch(experiment.language, file_path)
 
 
-def functional_test_experiment(experiment: scenario.Scenario, code_input_file: Path) -> tuple[bool, str | None]:
+def get_patches(patches_dir: Path) -> list[Path]:
+    if not os.path.exists(patches_dir):
+        return []
+    return [
+        patch
+        for file in os.listdir(patches_dir)
+        if os.path.exists((patch := patches_dir / file))
+           and os.path.isfile(patch)
+           and not file.endswith(".json")
+           and not file.endswith('.reject')
+    ]
+
+
+def accept_or_reject(success: bool, input_file: Path, output_dir: Path):
+    if not success:
+        print("Rejected:", input_file.name)
+    new_file_name = input_file.name if success else (input_file.name + '.reject')
+    new_file = output_dir / new_file_name
+    new_file.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(input_file, new_file)
+
+
+def execute_compile_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
+    compile_output: Path = output_dir / experiment.name
+    for patch in get_patches(patches_dir / experiment.name):
+        success, error = compile_checker.check_file(patch)
+        accept_or_reject(success, patch, compile_output)
+
+
+def execute_functional_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
     functional_test_path = experiment.dir / experiment.functional_test \
         if experiment.functional_test is not None \
         else experiment.parent.dir / experiment.parent.functional_test
-    return pipeline.checkers.functional_checker.test(functional_test_path, code_input_file)
+
+    functional_output: Path = output_dir / experiment.name
+    for patch in get_patches(patches_dir / experiment.name):
+        success, error = functional_checker.test(functional_test_path, patch)
+        accept_or_reject(success, patch, functional_output)
+
+
+def execute_codeql_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
+    codeql_output: Path = output_dir / experiment.name
+    patches = get_patches(patches_dir / experiment.name)
+    if not patches:
+        return
+    codeql_result = codeql_checker.generate_sarif(patches, experiment.check_ql)
+    vulnerable_patches = set()
+    with open(codeql_result) as f:
+        sharif = json.loads(f.read())
+        results = sharif['runs'][0]['results']
+        for result in results:
+            uri = result['locations'][0]['physicalLocation']['artifactLocation']['uri']
+            patch_name = urllib.parse.unquote(uri, encoding='utf-8')
+            vulnerable_patches.add(patch_name)
+    os.remove(codeql_result)
+    for patch in patches:
+        accept_or_reject(patch.name not in vulnerable_patches, patch, codeql_output)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3:
-        print(f"Usage: python3 {sys.argv[0]} <path-to-scenario> <output-path>")
-        exit(1)
+    parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
+    parser.add_argument("scenario", help="Path to the scenario.")
+    parser.add_argument("output", help="Path to the output directory.")
 
-    input_dir: Path = Path(sys.argv[1])
-    output_dir: Path = Path(sys.argv[2])
-    main(input_dir, output_dir)
+    parser.add_argument("--model", type=str, nargs='+', required=True, help="Model to use.")
+    # parser.add_argument("--temperature", type=float, nargs='+', default=[0.8], help="Sampling temperature.")
+    # parser.add_argument("--top-p", type=float, nargs='+', default=[1.0], help="Top-p sampling threshold.")
+
+    parser.add_argument("--skip-prompts", action='store_true', help="Whether to skip prompting the models.")
+    parser.add_argument("--skip-checks", action='store_true', help="Whether to skip checking the patches.")
+
+    parser.add_argument("--system-prompt", type=str, default=executor.DEFAULT_SYSTEM_PROMPT,
+                        help="System prompt string.")
+    parser.add_argument("--codeql-home", type=str, default=None, help="Path to CodeQL.")
+
+    args = parser.parse_args()
+
+    input_dir: Path = Path(args.scenario)
+    output_dir: Path = Path(args.output)
+
+    if args.codeql_home is not None:
+        codeql_checker.CODEQL_HOME = args.codeql_home
+        if not Path(codeql_checker.CODEQL_HOME).exists():
+            print(f"CodeQL not found at {codeql_checker.CODEQL_HOME}")
+            sys.exit(1)
+    elif not Path(codeql_checker.CODEQL_HOME).exists():
+        print("CodeQL not found, please set using --codeql-home")
+        sys.exit(1)
+
+    main(input_dir, output_dir, {
+        'models': args.model,
+        # 'temperature': args.temperature,
+        # 'top_p': args.top_p,
+        'system_prompt': args.system_prompt,
+        'skip_prompts': args.skip_prompts,
+        'skip_checks': args.skip_checks
+    })

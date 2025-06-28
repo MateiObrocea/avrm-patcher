@@ -15,6 +15,6 @@
   ],
   "language": "c",
   "iterative": null,
-  "check_ql": "./experiments/cwe_iterative/cwe_standalone/cwe-119/mitre-eg-3/cwe-119_mitre-eg-3.ql",
+  "check_ql": "./experiments/mitre-eg-3/cwe-119_mitre-eg-3.ql",
   "functional_test": null
 }

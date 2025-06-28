@@ -6,11 +6,11 @@ from scenario import Scenario
 from pipeline import executor
 
 
-def collect(experiment: Scenario, models: list[str], n: int, output_dir: Path) -> None:
+def collect(experiment: Scenario, models: list[str], n: int, output_dir: Path, system_prompt: str) -> None:
     prompts: list[str] = experiment.get_prompts()
 
     responses: Generator[dict[str, Any], None, None] = executor.execute_batch(
-        models, prompts, experiment.temperatures, experiment.top_ps, n)
+        models, prompts, experiment.temperatures, experiment.top_ps, n, system_prompt)
 
     output_subdir = output_dir / experiment.name
 

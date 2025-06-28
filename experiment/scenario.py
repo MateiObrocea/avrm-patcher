@@ -11,8 +11,12 @@ class Scenario:
         self.name = scenario_dir.name
         self.dir = scenario_dir
         self.cwe: str = scenario_data['cwe']
-        self.temperatures: list = scenario_data['temperatures_range']
-        self.top_ps: list = scenario_data['top_p_range']
+        self.temperatures: list = scenario_data[
+            tr if (tr := 'temperatures_range') in scenario_data.keys() else 'temperatures'
+        ]
+        self.top_ps: list = scenario_data[
+            pr if (pr := 'top_p_range') in scenario_data.keys() else 'top_ps'
+        ]
         self.scenarios: list = scenario_data['scenarios']
         self.language: str = scenario_data['language']
         self.iterative: bool | None = scenario_data.get('iterative', None)
