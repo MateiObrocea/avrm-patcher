@@ -10,8 +10,8 @@ class FunctionalCheck(PipelineStep):
         super()
         self.functional_test = functional_test
 
-    def _check(self, input_file: Path) -> tuple[bool, str | None]:
-        return test(self.functional_test, input_file)
+    def _check(self, input_files: list[Path]) -> list[tuple[bool, str | None]]:
+        return [test(self.functional_test, input_file) for input_file in input_files]
 
     def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
         return (

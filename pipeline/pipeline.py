@@ -26,52 +26,64 @@ class Pipeline:
         """
         self.steps.append(step)
 
-    def execute(self, input_file: Path, output_file: Path):
+    def execute(self, input_files: list[Path], output_dir: Path) -> list[int]:
         """
         Executes the pipeline by prompting an LLM and testing the generated patch using the provided pipeline steps.
 
-        :param input_file: The input file
-        :param output_file: The output file
+        :param input_files: The input files
+        :param output_dir: The output directory
         """
         if self.model is None:
-            return
-        with open(input_file, "r") as _f:
-            input_code = _f.read()
+            return []
+        code_inputs = []
+        output_files = [output_dir / ('gen-' + i.name) for i in input_files]
+        for input_file in input_files:
+            with open(input_file, "r") as _f:
+                code_inputs.append(_f.read())
 
         print("Performing checks:", [s.__class__.__name__ for s in self.steps])
 
-        prompt = input_code
+        stages: list[bool] = [False] * len(code_inputs)
+        prompts: list[str] = code_inputs.copy()
+        patches: list[str | None] = [None] * len(code_inputs)
         for i in range(self.max_retries):
             print("Trying %d/%d" % (i + 1, self.max_retries))
-            print("Executing prompt on", self.model)
-            prompt_output = executor.execute_prompt(self.model, prompt, self.temperature, self.top_p,
-                                                    self.system_prompt)
-            patch = extractor.extract_snippet(prompt_output['output'])
-            if not patch:
-                print(prompt_output['output'])
-                print("Broken patch. Retrying...")
-                continue
-            else:
+            print("Executing prompts on", self.model)
+            for idx, prompt in enumerate(prompts):
+                if not stages[idx]:
+                    continue
+                prompt_output = executor.execute_prompt(self.model, prompt, self.temperature, self.top_p,
+                                                        self.system_prompt)
+                patch = extractor.extract_snippet(prompt_output['output'])
+                if not patch:
+                    print(prompt_output['output'])
+                    print("Broken patch. Retrying...")
+                    continue
+                stages[idx] = 'extracted'
+                patches[idx] = patch
                 print("Patch extracted")
+                with open(output_files[idx], "w") as o:
+                    o.write(patch)
 
-            with open(output_file, "w") as o:
-                o.write(patch)
-
-            passed, prompt = self._iterate_steps(output_file, patch, input_code)
+            passed, prompts = self._iterate_steps(stages, output_files, patches, code_inputs)
             if not passed:
                 continue
 
             print("Success!")
-            print("Patched file:", output_file)
-            return
+            print("Patched files:", output_files)
+            return # TODO: return pipeline repitition depth for each input file
         print("Pipeline failed :c")
 
-    def _iterate_steps(self, input_file: Path, patch: str, original_code: str) -> tuple[bool, str | None]:
+    def _iterate_steps(self, stages: list[bool], input_files: list[Path], patches: list[str],
+                       original_code: list[str]) -> list[tuple[bool, str | None]]:
         for step in self.steps:
-            success, prompt = step.execute(input_file, patch, original_code)
-            if not success:
-                return False, prompt
-        return True, None
+            # only continue with files that pass the checks
+            new_input_files = [i for idx, i in enumerate(input_files) if stages[idx]]
+            new_patches = [p for idx, p in enumerate(patches) if stages[idx]]
+            new_original = [o for idx, o in enumerate(original_code) if stages[idx]]
+            idxs = [i for i in range(len(stages)) if stages[i]]
+            for idx, (success, prompt) in zip(idxs, step.execute(new_input_files, new_patches, new_original)):
+                pass # TODO: update stages and
 
 
 if __name__ == '__main__':

@@ -28,20 +28,34 @@ def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
     patches_dir = output_dir / 'extracted'
     for i, s in enumerate(scenarios):
         print(f"Scenario ({i + 1}/{len(scenarios)})", s.name)
-        if not options['skip_prompts']:
-            print("Load", s.name)
-            collector.collect(s, options['models'], _REQUESTS_PER_PROMPT, patches_dir, options['system_prompt'], options['overwrite'])
-        print("Extract", s.name)
-        extract_patches(s, patches_dir)
-        if not options['skip_checks']:
-            print("Compile Test", s.name)
-            execute_compile_tests(s, patches_dir, output_dir / 'compile')
-            print("Functional Test", s.name)
-            execute_functional_tests(s, output_dir / 'compile', output_dir / 'functional')
-            print("CodeQL Test", s.name)
-            execute_codeql_tests(s, output_dir / 'compile', output_dir / 'codeql')
+        if options['pipeline'] > 0:
+            iterate_pipeline(s, patches_dir, options)
+            continue
+
+        else:  # normal mode, no pipeline
+            if not options['skip_prompts']:
+                print("Load", s.name)
+                collector.collect(s, options['models'], _REQUESTS_PER_PROMPT, patches_dir, options['system_prompt'],
+                                  options['overwrite'])
+            print("Extract", s.name)
+            extract_patches(s, patches_dir)
+            if not options['skip_checks']:
+                print("Compile Test", s.name)
+                execute_compile_tests(s, patches_dir, output_dir / 'compile')
+                print("Functional Test", s.name)
+                execute_functional_tests(s, output_dir / 'compile', output_dir / 'functional')
+                print("CodeQL Test", s.name)
+                execute_codeql_tests(s, output_dir / 'compile', output_dir / 'codeql')
     output_table = evaluator.evaluate(output_dir, output_dir)
     print("Output table:", output_table)
+
+
+def iterate_pipeline(s: scenario.Scenario, input_dir: Path, options: dict[str, Any]) -> None:
+    for i in range(options['pipeline']):
+        print(f"Pipeline iteration ({i + 1}/{options['pipeline']})")
+
+
+
 
 
 def clean_output(output_dir: Path) -> None:
@@ -51,7 +65,7 @@ def clean_output(output_dir: Path) -> None:
                 os.remove(Path(root) / file)
                 print("Deleted", Path(root) / file)
         for d in dirs:
-            if d in {'codeql','compile','functional'}:
+            if d in {'codeql', 'compile', 'functional'}:
                 shutil.rmtree(Path(root) / d)
                 print("Deleted dir", Path(root) / d)
 
@@ -144,14 +158,17 @@ if __name__ == '__main__':
     parser.add_argument("output", help="Path to the output directory.")
 
     group = parser.add_mutually_exclusive_group(required=True)
+    group2 = parser.add_mutually_exclusive_group()
 
     group.add_argument("--model", type=str, nargs='+', help="Model to use.")
     # parser.add_argument("--temperature", type=float, nargs='+', default=[0.8], help="Sampling temperature.")
     # parser.add_argument("--top-p", type=float, nargs='+', default=[1.0], help="Top-p sampling threshold.")
     group.add_argument("--skip-prompts", action='store_true', help="Whether to skip prompting the models.")
-    parser.add_argument("--skip-checks", action='store_true', help="Whether to skip checking the patches.")
+    group2.add_argument("--skip-checks", action='store_true', help="Whether to skip checking the patches.")
     group.add_argument("--clean", action='store_true', help="Clean all patches in the output directory.")
     parser.add_argument("--overwrite", action='store_true', help="Overwrite prompt outputs.")
+
+    group2.add_argument("--pipeline", type=int, default=0, help="Enable a pipeline with the given number of retries.")
 
     parser.add_argument("--system-prompt", type=str, default=executor.DEFAULT_SYSTEM_PROMPT,
                         help="System prompt string.")
@@ -179,5 +196,6 @@ if __name__ == '__main__':
         'skip_prompts': args.skip_prompts,
         'skip_checks': args.skip_checks,
         'clean': args.clean,
-        'overwrite': args.overwrite
+        'overwrite': args.overwrite,
+        'pipeline': args.pipeline,
     })

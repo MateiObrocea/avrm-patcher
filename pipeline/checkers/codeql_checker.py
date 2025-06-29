@@ -1,10 +1,12 @@
 import datetime
 import json
 import subprocess
+import urllib
 from pathlib import Path
 from abc import ABC, abstractmethod
 import shutil
 import os
+from typing import Any
 
 from pipeline.pipeline_step import PipelineStep
 
@@ -16,8 +18,8 @@ class CodeQLCheck(PipelineStep):
         super()
         self.check_ql = check_ql
 
-    def _check(self, input_file: Path) -> tuple[bool, str | None]:
-        return check(input_file, self.check_ql)
+    def _check(self, input_files: list[Path]) -> list[tuple[bool, str | None]]:
+        return check(input_files, self.check_ql)
 
     def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
         return (
@@ -27,21 +29,28 @@ class CodeQLCheck(PipelineStep):
             % (issue, code, original_code)
 
 
-def check(input_file: Path, check_ql: str) -> tuple[bool, str | None]:
-    output_file = generate_sarif(input_file, check_ql)
+def check(input_files: list[Path], check_ql: str) -> list[tuple[bool, str | None]]:
+    output_file = generate_sarif(input_files, check_ql)
 
     with open(output_file, "r") as _f:
         sarif_data = json.loads(_f.read())
 
     results = sarif_data['runs'][0]['results']
 
+    vulnerable_patches: dict[str, list[Any]] = dict()
+    for result in results:
+        uri = result['locations'][0]['physicalLocation']['artifactLocation']['uri']
+        # noinspection PyUnresolvedReferences
+        patch_name = urllib.parse.unquote(uri, encoding='utf-8')
+        vulnerable_patches.setdefault(patch_name, []).append(result)
+
     if output_file.exists():
         os.remove(output_file)
 
-    if not results:
-        return True, None
-
-    return False, "\n".join(json.dumps(d) for d in results)
+    return [
+        (False, "\n".join(json.dumps(d) for d in results[i.name])) if i.name in vulnerable_patches else (True, None)
+        for i in input_files
+    ]
 
 
 def generate_sarif(input_files: list[Path], check_ql: str) -> Path | None:

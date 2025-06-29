@@ -6,11 +6,14 @@ from pipeline.pipeline_step import PipelineStep
 
 
 class CompileCheck(PipelineStep):
-    def _check(self, input_file: Path) -> tuple[bool, str | None]:
-        check_output = check_file(input_file)
-        if check_output is None:
-            raise Exception("Compile check failed: unsupported file type")
-        return check_output
+    def _check(self, input_files: list[Path]) -> list[tuple[bool, str | None]]:
+        result = []
+        for input_file in input_files:
+            check_output = check_file(input_file)
+            if check_output is None:
+                raise Exception("Compile check failed: unsupported file type")
+            result.append(check_output)
+        return result
 
     def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
         return (
