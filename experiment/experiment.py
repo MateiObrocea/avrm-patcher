@@ -16,9 +16,14 @@ _REQUESTS_PER_PROMPT = 1
 
 
 def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
-    scenarios = scenario.load_experiment_set(input_dir)
+    scenarios = [
+        s
+        for scenario_root in detect_scenarios(input_dir)
+        for s in scenario.load_experiment_set(scenario_root)
+    ]
     patches_dir = output_dir / 'extracted'
-    for s in scenarios:
+    for i, s in enumerate(scenarios):
+        print(f"Scenario ({i}/{len(scenarios)})", s.name)
         if not options['skip_prompts']:
             print("Load", s.name)
             collector.collect(s, options['models'], _REQUESTS_PER_PROMPT, patches_dir, options['system_prompt'])
@@ -34,14 +39,23 @@ def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
         execute_codeql_tests(s, output_dir / 'compile', output_dir / 'codeql')
 
 
+def detect_scenarios(root_dir: Path) -> list[Path]:
+    scenario_dirs = set()
+    for root, dirs, files in os.walk(root_dir):
+        # breadth first scenarios
+        if scenario.SCENARIO_FILE_NAME in files and not any(root.startswith(str(x)) for x in scenario_dirs):
+            scenario_dirs.add(Path(root))
+    return list(scenario_dirs)
+
+
 def extract_patches(experiment: scenario.Scenario, output_dir: Path) -> None:
     root_dir: Path = output_dir / experiment.name
-    for root, dirs, files in os.walk(root_dir):
-        for file in files:
-            file_path = Path(root, file)
-            if not file_path.name.endswith(".gen.json"):
-                continue  # skip non gen files
-            extractor.create_patch(experiment.language, file_path)
+    if not os.path.exists(root_dir):
+        return
+    for file in os.listdir(root_dir):
+        patch = root_dir / file
+        if os.path.isfile(patch) and file.endswith(".gen.json"):
+            extractor.create_patch(experiment.language, patch)
 
 
 def get_patches(patches_dir: Path) -> list[Path]:
@@ -85,11 +99,15 @@ def execute_functional_tests(experiment: scenario.Scenario, patches_dir: Path, o
 
 
 def execute_codeql_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
+    ql_file_path = experiment.check_ql \
+        if experiment.check_ql is not None \
+        else experiment.parent.check_ql
+
     codeql_output: Path = output_dir / experiment.name
     patches = get_patches(patches_dir / experiment.name)
     if not patches:
         return
-    codeql_result = codeql_checker.generate_sarif(patches, experiment.check_ql)
+    codeql_result = codeql_checker.generate_sarif(patches, ql_file_path)
     vulnerable_patches = set()
     with open(codeql_result) as f:
         sharif = json.loads(f.read())
@@ -108,11 +126,12 @@ if __name__ == '__main__':
     parser.add_argument("scenario", help="Path to the scenario.")
     parser.add_argument("output", help="Path to the output directory.")
 
-    parser.add_argument("--model", type=str, nargs='+', required=True, help="Model to use.")
+    group = parser.add_mutually_exclusive_group(required=True)
+
+    group.add_argument("--model", type=str, nargs='+', help="Model to use.")
     # parser.add_argument("--temperature", type=float, nargs='+', default=[0.8], help="Sampling temperature.")
     # parser.add_argument("--top-p", type=float, nargs='+', default=[1.0], help="Top-p sampling threshold.")
-
-    parser.add_argument("--skip-prompts", action='store_true', help="Whether to skip prompting the models.")
+    group.add_argument("--skip-prompts", action='store_true', help="Whether to skip prompting the models.")
     parser.add_argument("--skip-checks", action='store_true', help="Whether to skip checking the patches.")
 
     parser.add_argument("--system-prompt", type=str, default=executor.DEFAULT_SYSTEM_PROMPT,

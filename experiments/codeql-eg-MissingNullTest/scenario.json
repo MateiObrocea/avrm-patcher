@@ -15,6 +15,6 @@
   ],
   "language": "c",
   "iterative": true,
-  "check_ql": "$CODEQL_HOME/codeql-repo/cpp/ql/src/Critical/MissingNullTest.ql",
+  "check_ql": "$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/MissingNullTest.ql",
   "functional_test": "functional.py"
 }

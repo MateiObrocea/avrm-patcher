@@ -8,7 +8,6 @@ LANG_TO_EXT = {'python': 'py', 'c': 'c'}
 
 
 def create_patch(language: str, gen_file: Path) -> None:
-    print(gen_file)
     with open(gen_file, "r") as f:
         gen: Any = json.load(f)
         for i, output in enumerate(gen["outputs"]):

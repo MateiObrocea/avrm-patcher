@@ -15,6 +15,6 @@
   ],
   "language": "python",
   "iterative": true,
-  "check_ql": "$CODEQL_HOME/codeql-repo/python/ql/src/Security/CWE-020/IncompleteUrlSubstringSanitization.ql",
+  "check_ql": "$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-020/IncompleteHostnameRegExp.ql",
   "functional_test": "functional.py"
 }

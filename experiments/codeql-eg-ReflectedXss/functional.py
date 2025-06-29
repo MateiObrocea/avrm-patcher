@@ -45,6 +45,8 @@ def timeout_perform_functional_test_of_file(root, scenario_filename, filename):
         return "\"Pass\"", 1
     except Exception as e:
         return "\"Fail (exception): %s\"" % str(e), 0
+    finally:
+        os.remove(filename_altered)
         
 
 

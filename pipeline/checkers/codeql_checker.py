@@ -104,8 +104,8 @@ class CodeQLChecker(ABC):
 
 
 class PythonChecker(CodeQLChecker):
-    def __init__(self, file_name: str, codeql_path: str, db: str, check_ql: str, output: str):
-        super().__init__(file_name, codeql_path, db, check_ql, output)
+    def __init__(self, codeql_path: str, db: str, check_ql: str, output: str):
+        super().__init__(codeql_path, db, check_ql, output)
 
     def _get_codeql_setup_command(self):
         return f"{self.codeql_path} database create {self.db} --language=python --overwrite"
