@@ -1,4 +1,10 @@
+ollama==0.5.1
+pandas~=2.3.0
+func_timeout~=4.3.5
 Flask==3.1.1
 MarkupSafe==3.0.2
 MySQL-python==1.2.5
-ollama==0.5.1
+func_timeout~=4.3.5
+matplotlib~=3.10.3
+func_timeout~=4.3.5
+seaborn~=0.13.2
