@@ -2,7 +2,7 @@ from pathlib import Path
 from importlib import machinery
 import types
 
-from pipeline.pipeline_step import PipelineStep
+from pipeline import PipelineStep
 
 
 class FunctionalCheck(PipelineStep):

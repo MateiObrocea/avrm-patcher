@@ -8,7 +8,7 @@ import shutil
 import os
 from typing import Any
 
-from pipeline.pipeline_step import PipelineStep
+from pipeline import PipelineStep
 
 CODEQL_HOME = "/usr/local/codeql"
 
@@ -48,7 +48,8 @@ def check(input_files: list[Path], check_ql: str) -> list[tuple[bool, str | None
         os.remove(output_file)
 
     return [
-        (False, "\n".join(json.dumps(d) for d in results[i.name])) if i.name in vulnerable_patches else (True, None)
+        (False, "\n".join(json.dumps(d) for d in vulnerable_patches[i.name]))  \
+            if i.name in vulnerable_patches else (True, None)
         for i in input_files
     ]
 
@@ -58,11 +59,13 @@ def generate_sarif(input_files: list[Path], check_ql: str) -> Path | None:
     Performs the checks and calls the other functions based on the extension _EXT_MAP.
     """
     if not input_files:
+        print("CodeQL: No input files")
         return None
 
     extension: str = input_files[0].name.split('.')[-1]
     checker_class = EXT_TO_CHECK.get(extension)
     if checker_class is None:
+        print("CodeQL: Unsupported file type:", extension)
         return None
 
     code_files = [f for f in input_files if f.name.endswith(extension)]
