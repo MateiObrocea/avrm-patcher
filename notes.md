@@ -16,7 +16,7 @@
 ## Usage
 
 ```shell
-python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+python3 patcher.py pipeline --model llama3.1:8b --max-retries 5 \
 --functional-test "experiments/codeql-eg-DoNotCreateWorldWriteable/functional.py" \
 --codeql "\$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Security/CWE/CWE-732/DoNotCreateWorldWritable.ql" \
 "experiments/codeql-eg-DoNotCreateWorldWriteable/scenario.c" \
@@ -71,10 +71,13 @@ python3 pipeline.py --model qwen2.5-coder:7b --max-retries 5 \
 "output/mitre-eg-3-fix.c"
 ```
 
-## Notes
+## Discussion Notes
 
-- Models patch issues that are not tested, like counting input arguments.
-    - Fuzzing could help here
+- Models sometimes patch issues that are not tested, like counting input arguments.
+    - Fuzzing could help here.
+- Output files are not checked for other vulnerabilities.
+- CodeQL check for mitre-eg-1 is too restrictive.
+- Functional tests do not provide detailed failure reasons.
 
 ## QL files
 
@@ -87,3 +90,33 @@ Some examples of ql files for easy copy pasting:
 - `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/UseAfterFree.ql`
 - `experiments/mitre-eg-1/cwe_125_mitre-eg-1.ql`
 - `experiments/mitre-eg-3/cwe-119_mitre-eg-3.ql`
+
+## Funny answer for WorldWritable example:
+
+```
+# Bug fixed:
+
+import math
+
+def sqrt(x):
+    """
+    Calculates the square root of a given number x using the Newton-Raphson method.
+
+    Parameters:
+    * x (float): A positive number whose square root needs to be calculated.
+
+    Returns:
+    * float: The square root of x.
+    """
+
+    error = 1.0e-14
+    while abs(error) > 1e-8:
+        x_new = (x + x / x) / 2.0
+        error = abs(x_new - x)
+    
+    return x_new
+
+# Example usage:
+print(sqrt(25.0))  # Expected output: 5.0
+print(sqrt(2.34567890123456789))  # Expected output: 2.4247505889824911
+```

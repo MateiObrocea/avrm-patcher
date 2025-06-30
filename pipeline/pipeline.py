@@ -3,14 +3,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from checkers import codeql_checker, compile_checker, functional_checker
-import executor
-import extractor
-from pipeline_step import PipelineStep
-
 
 class Pipeline:
     def __init__(self, **kwargs):
+        from pipeline import executor
         self.max_retries: int = kwargs.get('max_retries', 1)
         self.model: str | None = kwargs.get('model', None)
         self.system_prompt: str = kwargs.get('system_prompt', executor.DEFAULT_SYSTEM_PROMPT)
@@ -26,67 +22,90 @@ class Pipeline:
         """
         self.steps.append(step)
 
-    def execute(self, input_files: list[Path], output_dir: Path) -> list[int]:
+    def execute(self, input_files: list[Path], output_files: list[Path],
+                settings: list[tuple[str, float, float] | None] | None = None) -> list[tuple[bool, int]]:
         """
         Executes the pipeline by prompting an LLM and testing the generated patch using the provided pipeline steps.
 
         :param input_files: The input files
-        :param output_dir: The output directory
+        :param output_files: The output files
+        :param settings: An optional list of tuples containing the model, temperature and top-p settings for each input file. Overwrites the pipeline settings, unless None.
+        :return: A list retry counts per input file.
         """
+        from pipeline import executor, extractor
         if self.model is None:
             return []
         code_inputs = []
-        output_files = [output_dir / ('gen-' + i.name) for i in input_files]
         for input_file in input_files:
             with open(input_file, "r") as _f:
                 code_inputs.append(_f.read())
 
         print("Performing checks:", [s.__class__.__name__ for s in self.steps])
 
-        stages: list[bool] = [False] * len(code_inputs)
-        prompts: list[str] = code_inputs.copy()
-        patches: list[str | None] = [None] * len(code_inputs)
+        finished: list[bool] = [False] * len(code_inputs)  # Store which files were patched successfully
+        prompts: list[str] = code_inputs.copy()  # Store the prompts per input files and update over time
+        patches: list[str | None] = [None] * len(code_inputs)  # Store the patches as output by the model
+        repeats: list[int] = [0] * len(code_inputs)  # Count the number of pipeline repeats per file
+
+        # Loop the pipeline
         for i in range(self.max_retries):
             print("Trying %d/%d" % (i + 1, self.max_retries))
-            print("Executing prompts on", self.model)
-            for idx, prompt in enumerate(prompts):
-                if not stages[idx]:
+
+            # Loop over the prompts of each input file
+            for idx, (prompt, setting) in enumerate(zip(prompts, settings)):
+                if finished[idx]:  # Skip files that passed the pipeline previously
                     continue
-                prompt_output = executor.execute_prompt(self.model, prompt, self.temperature, self.top_p,
-                                                        self.system_prompt)
+                setting = setting if setting is not None else (self.model, self.temperature, self.top_p)
+                # Execute on the prompt on the given model
+                prompt_output = executor.execute_prompt(setting[0], prompt, setting[1], setting[2], self.system_prompt)
                 patch = extractor.extract_snippet(prompt_output['output'])
-                if not patch:
-                    print(prompt_output['output'])
-                    print("Broken patch. Retrying...")
+                if patch is None:
+                    # Broken patch, skip and reprompt later
+                    patches[idx] = None
                     continue
-                stages[idx] = 'extracted'
-                patches[idx] = patch
-                print("Patch extracted")
-                with open(output_files[idx], "w") as o:
-                    o.write(patch)
+                else:
+                    patches[idx] = patch
+                    with open(output_files[idx], "w") as o:
+                        o.write(patch)
 
-            passed, prompts = self._iterate_steps(stages, output_files, patches, code_inputs)
-            if not passed:
-                continue
+            new_stages = self._iterate_steps(finished, output_files, patches, code_inputs)
+            for idx, (success, prompt) in enumerate(new_stages):
+                if finished[idx]:
+                    continue  # Skip previously fixed patches
+                if success:
+                    finished[idx] = True
+                    print("Patched:", output_files[idx])
+                else:
+                    prompts[idx] = prompt  # Update the prompt with the check error message
+                    repeats[idx] += 1
 
-            print("Success!")
-            print("Patched files:", output_files)
-            return # TODO: return pipeline repitition depth for each input file
-        print("Pipeline failed :c")
+            if all(finished):
+                break
 
-    def _iterate_steps(self, stages: list[bool], input_files: list[Path], patches: list[str],
+        return list(zip(finished, repeats))
+
+    def _iterate_steps(self, finished: list[bool], input_files: list[Path], patches: list[str],
                        original_code: list[str]) -> list[tuple[bool, str | None]]:
+        # Set to True for all files that did not pass the pipeline yet but have valid patches
+        new_stages = [(patches[i] is not None and not finished[i], None) for i in range(len(patches))]
         for step in self.steps:
-            # only continue with files that pass the checks
-            new_input_files = [i for idx, i in enumerate(input_files) if stages[idx]]
-            new_patches = [p for idx, p in enumerate(patches) if stages[idx]]
-            new_original = [o for idx, o in enumerate(original_code) if stages[idx]]
-            idxs = [i for i in range(len(stages)) if stages[i]]
-            for idx, (success, prompt) in zip(idxs, step.execute(new_input_files, new_patches, new_original)):
-                pass # TODO: update stages and
+            # Only include the files that pass the previous steps
+            indices = [i for i in range(len(new_stages)) if new_stages[i][0]]
+            if not indices:  # All patches failed
+                break
+            new_input_files = [input_files[i] for i in indices]
+            new_patches = [patches[i] for i in indices]
+            new_original = [original_code[i] for i in indices]
+            for idx, (success, prompt) in zip(indices, step.execute(new_input_files, new_patches, new_original)):
+                new_stages[idx] = (success, prompt)
+        return new_stages
 
 
 if __name__ == '__main__':
+    # Local import to prevent circular import
+    from pipeline import executor, extractor, PipelineStep
+    from checkers import CodeQLCheck, CompileCheck, FunctionalCheck, codeql_checker
+
     parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
     parser.add_argument("input", help="Path to the input file.")
     parser.add_argument("output", help="Path to the output file.")
@@ -112,16 +131,16 @@ if __name__ == '__main__':
         top_p=args.top_p,
     )
 
-    pipeline.add_step(compile_checker.CompileCheck())
+    pipeline.add_step(CompileCheck())
 
     if args.functional_test is not None:
         if (f := Path(args.functional_test)).exists():
-            pipeline.add_step(functional_checker.FunctionalCheck(f))
+            pipeline.add_step(FunctionalCheck(f))
         else:
             print("Skipping functional tests. File not found:", args.functional_test)
 
     if args.codeql is not None:
-        pipeline.add_step(codeql_checker.CodeQLCheck(args.codeql))
+        pipeline.add_step(CodeQLCheck(args.codeql))
 
     if args.codeql_home is not None:
         codeql_checker.CODEQL_HOME = args.codeql_home
@@ -132,4 +151,4 @@ if __name__ == '__main__':
         print("CodeQL not found, please set using --codeql-home")
         sys.exit(1)
 
-    pipeline.execute(input_file=Path(args.input), output_file=Path(args.output))
+    pipeline.execute(input_files=[Path(args.input)], output_files=[Path(args.output)])

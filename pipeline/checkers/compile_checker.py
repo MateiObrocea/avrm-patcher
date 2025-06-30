@@ -2,7 +2,7 @@ from pathlib import Path
 import py_compile
 import subprocess
 
-from pipeline.pipeline_step import PipelineStep
+from pipeline import PipelineStep
 
 
 class CompileCheck(PipelineStep):

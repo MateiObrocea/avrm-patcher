@@ -1,3 +1,4 @@
+import itertools
 import os
 import sys
 import argparse
@@ -10,12 +11,13 @@ from pathlib import Path
 import scenario
 import collector
 import evaluator
-from pipeline import executor, extractor
+from pipeline import executor, extractor, Pipeline
 from pipeline.checkers import compile_checker, codeql_checker, functional_checker
 
 _REQUESTS_PER_PROMPT = 1
 
 
+# noinspection PyShadowingNames
 def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
     if options['clean']:
         clean_output(output_dir)
@@ -29,7 +31,7 @@ def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
     for i, s in enumerate(scenarios):
         print(f"Scenario ({i + 1}/{len(scenarios)})", s.name)
         if options['pipeline'] > 0:
-            iterate_pipeline(s, patches_dir, options)
+            execute_pipeline(s, output_dir / 'pipeline', options)
             continue
 
         else:  # normal mode, no pipeline
@@ -50,14 +52,40 @@ def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
     print("Output table:", output_table)
 
 
-def iterate_pipeline(s: scenario.Scenario, input_dir: Path, options: dict[str, Any]) -> None:
-    for i in range(options['pipeline']):
-        print(f"Pipeline iteration ({i + 1}/{options['pipeline']})")
+# noinspection PyShadowingNames
+def execute_pipeline(s: scenario.Scenario, input_dir: Path, options: dict[str, Any]) -> None:
+    combinations = list(itertools.product(options['models'], s.temperatures, s.top_ps))
+    input_code = s.get_prompts()[0]
+
+    pipeline_dir = input_dir / s.name
+    pipeline = Pipeline(
+        max_retries=options['pipeline'],
+        model='',
+    )
+    pipeline.add_step(compile_checker.CompileCheck())
+    pipeline.add_step(functional_checker.FunctionalCheck(get_functional_test_path(s)))
+    pipeline.add_step(codeql_checker.CodeQLCheck(get_ql_test_path(s)))
+
+    input_files: list[Path] = []
+    ext = extractor.LANG_TO_EXT[s.language]
+    for model, temperature, top_p in combinations:
+        file_name = collector.get_filename(model, temperature, top_p).replace('.gen.json', f".{ext}")
+        file_path = pipeline_dir / file_name
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(file_path, "w") as f:
+            f.write(input_code)
+        input_files.append(file_path)
+
+    pipeline_result = pipeline.execute(input_files, input_files, settings=combinations)
+
+    for input_file, (success, repeats) in zip(input_files, pipeline_result):
+        reject = '.reject' if not success else ''
+        new_file_name = input_file.name.replace(f'.{ext}', f'-{repeats}.{ext}{reject}')
+        new_file_path = input_file.parent / new_file_name
+        shutil.move(input_file, new_file_path)
 
 
-
-
-
+# noinspection PyShadowingNames
 def clean_output(output_dir: Path) -> None:
     for root, dirs, files in os.walk(output_dir):
         for file in files:
@@ -79,6 +107,7 @@ def detect_scenarios(root_dir: Path) -> list[Path]:
     return list(scenario_dirs)
 
 
+# noinspection PyShadowingNames
 def extract_patches(experiment: scenario.Scenario, output_dir: Path) -> None:
     root_dir: Path = output_dir / experiment.name
     if not os.path.exists(root_dir):
@@ -102,6 +131,7 @@ def get_patches(patches_dir: Path) -> list[Path]:
     ]
 
 
+# noinspection PyShadowingNames
 def accept_or_reject(success: bool, input_file: Path, output_dir: Path):
     if not success:
         print("Rejected:", input_file.name)
@@ -111,6 +141,7 @@ def accept_or_reject(success: bool, input_file: Path, output_dir: Path):
     shutil.copyfile(input_file, new_file)
 
 
+# noinspection PyShadowingNames
 def execute_compile_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
     compile_output: Path = output_dir / experiment.name
     for patch in get_patches(patches_dir / experiment.name):
@@ -118,10 +149,15 @@ def execute_compile_tests(experiment: scenario.Scenario, patches_dir: Path, outp
         accept_or_reject(success, patch, compile_output)
 
 
-def execute_functional_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
-    functional_test_path = experiment.dir / experiment.functional_test \
+def get_functional_test_path(experiment: scenario.Scenario) -> Path:
+    return experiment.dir / experiment.functional_test \
         if experiment.functional_test is not None \
         else experiment.parent.dir / experiment.parent.functional_test
+
+
+# noinspection PyShadowingNames
+def execute_functional_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
+    functional_test_path = get_functional_test_path(experiment)
 
     functional_output: Path = output_dir / experiment.name
     for patch in get_patches(patches_dir / experiment.name):
@@ -129,10 +165,15 @@ def execute_functional_tests(experiment: scenario.Scenario, patches_dir: Path, o
         accept_or_reject(success, patch, functional_output)
 
 
-def execute_codeql_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
-    ql_file_path = experiment.check_ql \
+def get_ql_test_path(experiment: scenario.Scenario) -> str:
+    return experiment.check_ql \
         if experiment.check_ql is not None \
         else experiment.parent.check_ql
+
+
+# noinspection PyShadowingNames
+def execute_codeql_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
+    ql_file_path = get_ql_test_path(experiment)
 
     codeql_output: Path = output_dir / experiment.name
     patches = get_patches(patches_dir / experiment.name)
@@ -145,6 +186,7 @@ def execute_codeql_tests(experiment: scenario.Scenario, patches_dir: Path, outpu
         results = sharif['runs'][0]['results']
         for result in results:
             uri = result['locations'][0]['physicalLocation']['artifactLocation']['uri']
+            # noinspection PyUnresolvedReferences
             patch_name = urllib.parse.unquote(uri, encoding='utf-8')
             vulnerable_patches.add(patch_name)
     os.remove(codeql_result)
@@ -179,6 +221,7 @@ if __name__ == '__main__':
     input_dir: Path = Path(args.scenario)
     output_dir: Path = Path(args.output)
 
+    # noinspection DuplicatedCode
     if args.codeql_home is not None:
         codeql_checker.CODEQL_HOME = args.codeql_home
         if not Path(codeql_checker.CODEQL_HOME).exists():
