@@ -15,6 +15,6 @@
   ],
   "language": "python",
   "iterative": null,
-  "check_ql": "$CODEQL_HOME/codeql-repo/python/ql/src/Security/CWE-079/ReflectedXss.ql",
+  "check_ql": null,
   "functional_test": null
 }

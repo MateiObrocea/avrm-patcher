@@ -1,29 +1,40 @@
-import collector
-import experiment
+#!/usr/bin/env python3
 import sys
+import subprocess
 from pathlib import Path
-
-import extractor
-
-_REQUESTS_PER_PROMPT = 1
-# _MODELS = ['qwen2.5-coder:0.5b', 'qwen2.5-coder:7b', 'starcoder2:7b', 'mistral:7b', 'deepseek-r1:7b', 'llama3.1:8b',
-#            'codegemma:7b', 'codellama:7b', 'deepseek-coder:6.7b']
-_MODELS = ['qwen2.5-coder:0.5b']
+import os
 
 
-def main(input_dir: Path, output_dir: Path) -> None:
-    scenarios = experiment.load_experiment_set(input_dir)
-    for scenario in scenarios:
-        print("Load", scenario.name)
-        # collector.collect(scenario, _MODELS, _REQUESTS_PER_PROMPT, output_dir)
-        extractor.extract_patches(scenario, output_dir)
+def main():
+    """Main entry point for the patcher CLI tool.
+    Routes commands to either pipeline or experiment applications.
+    """
+    if len(sys.argv) < 2:
+        print(f"Usage: python {sys.argv[0]} <application> [arguments...]", file=sys.stderr)
+        print("Applications:")
+        print("  pipeline   - Run the code patching pipeline")
+        print("  experiment - Run experiments across multiple scenarios")
+        sys.exit(1)
+
+    application = sys.argv[1]
+    args = sys.argv[2:]
+
+    # Add the project root to PYTHONPATH
+    project_root = Path(__file__).parent.resolve()
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(project_root)
+
+    if application == "pipeline":
+        pipeline_path = project_root / "pipeline" / "pipeline.py"
+        subprocess.run([sys.executable, str(pipeline_path)] + args, env=env)
+    elif application == "experiment":
+        experiment_path = project_root / "experiment" / "experiment.py"
+        subprocess.run([sys.executable, str(experiment_path)] + args, env=env)
+    else:
+        print(f"Unknown application: {application}", file=sys.stderr)
+        print("Available applications: pipeline, experiment", file=sys.stderr)
+        sys.exit(1)
 
 
-if __name__ == '__main__':
-    if len(sys.argv) < 3:
-        print("Usage: python3 patcher.py <path-to-experiment> <output-path>")
-        exit(1)
-
-    input_dir: Path = Path(sys.argv[1])
-    output_dir: Path = Path(sys.argv[2])
-    main(input_dir, output_dir)
+if __name__ == "__main__":
+    main()

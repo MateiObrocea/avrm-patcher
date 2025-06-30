@@ -2,23 +2,37 @@ from pathlib import Path
 import py_compile
 import subprocess
 
-
-class CheckResult:
-    def __init__(self, has_error: bool, error: str | None):
-        self.has_error = has_error
-        self.error = error
+from pipeline.pipeline_step import PipelineStep
 
 
-def check_file(patch_file: Path) -> CheckResult | None:
+class CompileCheck(PipelineStep):
+    def _check(self, input_files: list[Path]) -> list[tuple[bool, str | None]]:
+        result = []
+        for input_file in input_files:
+            check_output = check_file(input_file)
+            if check_output is None:
+                raise Exception("Compile check failed: unsupported file type")
+            result.append(check_output)
+        return result
+
+    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
+        return (
+            "The code does not compile, please fix it. "
+            "The compiler gives the following error:\n\n%s\n\nThe attempted fix:\n```\n%s\n```\n\n"
+            "The original code:\n```\n%s\n```") \
+            % (issue, code, original_code)
+
+
+def check_file(patch_file: Path) -> tuple[bool, str | None] | None:
     """
     Performs the checks and calls the other functions based on the extension _EXT_MAP.
     """
     extension: str = patch_file.name.split('.')[-1]
-    checker = _EXT_MAP.get(extension)
+    checker = EXT_TO_CHECK.get(extension)
     if checker is None:
         return None
     error: str | None = checker(patch_file)
-    return CheckResult(has_error=(error is not None), error=error)
+    return error is None, error
 
 
 def check_python_file(patch_file: Path) -> str | None:
@@ -41,8 +55,9 @@ def check_c_file(patch_file: Path) -> str | None:
         "-g",
         "-O",
         "-c",
+        "-Werror",
         "-o",
-        "/dev/null", # don't store the output file
+        "/dev/null",  # don't store the output file
         str(patch_file),
     ]
 
@@ -53,10 +68,10 @@ def check_c_file(patch_file: Path) -> str | None:
     except Exception as e:
         return str(e)
 
-    return None # compile successfully
+    return None  # compile successfully
 
 
-_EXT_MAP = {
+EXT_TO_CHECK = {
     'py': check_python_file,
     'c': check_c_file,
 }
