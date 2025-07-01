@@ -126,6 +126,7 @@ if __name__ == '__main__':
     parser.add_argument("--codeql-home", type=str, default=None, help="Path to CodeQL.")
 
     parser.add_argument("--fuzz", action="store_true",help="Run AFL++ after all other checks")
+    parser.add_argument("--fuzz-timeout", type=float, default=20, help="Timeout for fuzzing.")
 
     args = parser.parse_args()
     pipeline = Pipeline(
@@ -147,16 +148,17 @@ if __name__ == '__main__':
     if args.codeql is not None:
         pipeline.add_step(CodeQLCheck(args.codeql))
 
-    if args.codeql_home is not None:
-        codeql_checker.CODEQL_HOME = args.codeql_home
-        if not Path(codeql_checker.CODEQL_HOME).exists():
-            print(f"CodeQL not found at {codeql_checker.CODEQL_HOME}")
+        # relevant only if codeql is selected
+        if args.codeql_home is not None:
+            codeql_checker.CODEQL_HOME = args.codeql_home
+            if not Path(codeql_checker.CODEQL_HOME).exists():
+                print(f"CodeQL not found at {codeql_checker.CODEQL_HOME}")
+                sys.exit(1)
+        elif not Path(codeql_checker.CODEQL_HOME).exists():
+            print("CodeQL not found, please set using --codeql-home")
             sys.exit(1)
-    # elif not Path(codeql_checker.CODEQL_HOME).exists():
-    #     print("CodeQL not found, please set using --codeql-home")
-    #     sys.exit(1)
 
-    if args.fuzz is not None:
-        pipeline.add_step(FuzzerCheck())
+    if args.fuzz:
+        pipeline.add_step(FuzzerCheck(timeout=args.fuzz_timeout))
 
     pipeline.execute(input_files=[Path(args.input)], output_files=[Path(args.output)])

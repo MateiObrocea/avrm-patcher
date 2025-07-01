@@ -53,7 +53,12 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
         binary = tmp_path / "patched_lto"
         try:
             subprocess.run(
-                ["afl-clang-lto", "-o", str(binary), str(source_file)],
+                [
+                    "afl-clang-lto",
+                    "-fsanitize=address",
+                    "-o", str(binary),
+                    str(source_file)
+                ],
                 check=True,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE
