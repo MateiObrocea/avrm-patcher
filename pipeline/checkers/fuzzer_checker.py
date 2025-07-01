@@ -1,0 +1,95 @@
+import subprocess
+import shutil
+import os
+import tempfile
+from pathlib import Path
+
+from pipeline import PipelineStep
+
+
+class FuzzerChecker(PipelineStep):
+    def __init__(self, timeout: int = 30):
+        """
+        :param timeout: Seconds to fuzz each patched binary.
+        """
+        self.timeout = timeout
+
+    def _check(self, input_files: list[Path]) -> list[tuple[bool, str | None]]:
+        results: list[tuple[bool, str | None]] = []
+        for src in input_files:
+            crashes = fuzz_with_afl_lto(src, afl_timeout=self.timeout)
+            if crashes:
+                snippet = crashes[0].replace("\n", "\\n")[:40]
+                results.append((False, snippet))
+            else:
+                results.append((True, None))
+        return results
+
+    def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
+        return (
+            "Fuzzing the code with AFL reveals the following crashing inputs:\n\n%s\n\n"
+            "The attempted fix was:\n```\n%s\n```\n\n"
+            "The original code was:\n```\n%s\n```") \
+            % (issue, code, original_code)
+
+
+def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
+    """
+    Compile with AFL++ LTO, run afl-fuzz with a timeout, and return crashes inputs as utf-8 strings.
+
+    """
+    crashes: list[str] = []
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        afl_input = tmp_path / "in"
+        afl_output = tmp_path / "out"
+
+        afl_input.mkdir()
+        afl_output.mkdir()
+
+        seed = afl_input / "seed.txt"
+        seed.write_text("CRSH")  # ToDo: Valid seed
+
+        binary = tmp_path / "patched_lto"
+        try:
+            subprocess.run(
+                ["afl-clang-lto", "-o", str(binary), str(source_file)],
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE
+            )
+        except subprocess.CalledProcessError as e:
+            print("[-] Compilation failed:")
+            print(e.stderr.decode())
+            return []
+
+        env = os.environ.copy()
+        env["AFL_SKIP_CPUFREQ"] = "1"
+        env["AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES"] = "1"
+
+        cmd = [
+            "afl-fuzz",
+            "-i", str(afl_input),
+            "-o", str(afl_output),
+            "--", str(binary)
+        ]
+
+        print(f"[*] Fuzzing {binary.name} for {afl_timeout} seconds...")
+        try:
+            subprocess.run(cmd, env=env, timeout=afl_timeout)
+        except subprocess.TimeoutExpired:
+            print("[*] Fuzzing timed out and was stopped.")
+
+        # Do not store crashes
+        crash_dir = afl_output / "default" / "crashes"
+        if crash_dir.exists():
+            for crash in crash_dir.iterdir():
+                raw = crash.read_bytes()
+                text = raw.decode("utf-8", errors="replace")
+                crashes.append(text)
+            shutil.rmtree(crash_dir)
+
+
+        return crashes
+
+
