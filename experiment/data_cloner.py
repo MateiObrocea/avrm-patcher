@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import json
 
-import scenario
+from experiment import scenario
 
 ### Copy scenarios from the codex-experiment project
 ### It only considers folders starting with cwe-

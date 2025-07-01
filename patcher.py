@@ -28,7 +28,7 @@ def main():
         pipeline_path = project_root / "pipeline" / "pipeline_core.py"
         subprocess.run([sys.executable, str(pipeline_path)] + args, env=env)
     elif application == "experiment":
-        experiment_path = project_root / "experiment" / "experiment.py"
+        experiment_path = project_root / "experiment" / "experiment_core.py"
         subprocess.run([sys.executable, str(experiment_path)] + args, env=env)
     else:
         print(f"Unknown application: {application}", file=sys.stderr)

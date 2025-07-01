@@ -8,14 +8,13 @@ import urllib
 from typing import Any
 from pathlib import Path
 
-import scenario
-import collector
-import evaluator
+from experiment import scenario
+from experiment import collector
+from experiment import evaluator
 from pipeline import executor, extractor, Pipeline
 from pipeline.checkers import compile_checker, codeql_checker, functional_checker
 
 
-# noinspection PyShadowingNames
 def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
     if options['clean']:
         clean_output(output_dir)
@@ -212,6 +211,9 @@ if __name__ == '__main__':
 
     input_dir_path: Path = Path(args.scenario)
     output_dir_path: Path = Path(args.output)
+
+    if not input_dir_path.exists():
+        exit(f"Input directory {input_dir_path} does not exist.")
 
     # noinspection DuplicatedCode
     if args.codeql_home is not None:
