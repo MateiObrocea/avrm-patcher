@@ -25,7 +25,7 @@ def main():
     env["PYTHONPATH"] = str(project_root)
 
     if application == "pipeline":
-        pipeline_path = project_root / "pipeline" / "pipeline.py"
+        pipeline_path = project_root / "pipeline" / "pipeline_core.py"
         subprocess.run([sys.executable, str(pipeline_path)] + args, env=env)
     elif application == "experiment":
         experiment_path = project_root / "experiment" / "experiment.py"

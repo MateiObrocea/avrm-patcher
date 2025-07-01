@@ -20,11 +20,9 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
         afl_input.mkdir()
         afl_output.mkdir()
 
-        # Provide a seed input
         seed = afl_input / "seed.txt"
-        seed.write_text("John 10000 2000")  # Valid seed
+        seed.write_text("CRSH")  # ToDo: Valid seed
 
-        # Compile with afl-clang-lto
         binary = tmp_path / "patched_lto"
         try:
             subprocess.run(
@@ -38,7 +36,6 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
             print(e.stderr.decode())
             return
 
-        # Run afl-fuzz
         env = os.environ.copy()
         env["AFL_SKIP_CPUFREQ"] = "1"
         env["AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES"] = "1"
@@ -56,7 +53,7 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
         except subprocess.TimeoutExpired:
             print("[*] Fuzzing timed out and was stopped.")
 
-        # Delete crashes (if any) immediately
+        # Do not store crashes
         crash_dir = afl_output / "default" / "crashes"
         if crash_dir.exists():
             for crash in crash_dir.iterdir():

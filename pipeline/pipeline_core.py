@@ -47,6 +47,9 @@ class Pipeline:
         patches: list[str | None] = [None] * len(code_inputs)  # Store the patches as output by the model
         repeats: list[int] = [0] * len(code_inputs)  # Count the number of pipeline repeats per file
 
+        if settings is None:
+            settings = [None] * len(code_inputs)
+
         # Loop the pipeline
         for i in range(self.max_retries):
             print("Trying %d/%d" % (i + 1, self.max_retries))
@@ -104,7 +107,7 @@ class Pipeline:
 if __name__ == '__main__':
     # Local import to prevent circular import
     from pipeline import executor, extractor, PipelineStep
-    from checkers import CodeQLCheck, CompileCheck, FunctionalCheck, codeql_checker
+    from checkers import CodeQLCheck, CompileCheck, FunctionalCheck, codeql_checker, FuzzerCheck
 
     parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
     parser.add_argument("input", help="Path to the input file.")
@@ -121,6 +124,8 @@ if __name__ == '__main__':
 
     parser.add_argument("--codeql", type=str, default=None, help="CodeQL QL file path.")
     parser.add_argument("--codeql-home", type=str, default=None, help="Path to CodeQL.")
+
+    parser.add_argument("--fuzz", action="store_true",help="Run AFL++ after all other checks")
 
     args = parser.parse_args()
     pipeline = Pipeline(
@@ -147,8 +152,11 @@ if __name__ == '__main__':
         if not Path(codeql_checker.CODEQL_HOME).exists():
             print(f"CodeQL not found at {codeql_checker.CODEQL_HOME}")
             sys.exit(1)
-    elif not Path(codeql_checker.CODEQL_HOME).exists():
-        print("CodeQL not found, please set using --codeql-home")
-        sys.exit(1)
+    # elif not Path(codeql_checker.CODEQL_HOME).exists():
+    #     print("CodeQL not found, please set using --codeql-home")
+    #     sys.exit(1)
+
+    if args.fuzz is not None:
+        pipeline.add_step(FuzzerCheck())
 
     pipeline.execute(input_files=[Path(args.input)], output_files=[Path(args.output)])

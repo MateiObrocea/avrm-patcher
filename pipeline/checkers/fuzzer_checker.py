@@ -7,7 +7,7 @@ from pathlib import Path
 from pipeline import PipelineStep
 
 
-class FuzzerChecker(PipelineStep):
+class FuzzerCheck(PipelineStep):
     def __init__(self, timeout: int = 30):
         """
         :param timeout: Seconds to fuzz each patched binary.
