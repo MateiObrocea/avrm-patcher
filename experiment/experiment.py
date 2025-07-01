@@ -14,8 +14,6 @@ import evaluator
 from pipeline import executor, extractor, Pipeline
 from pipeline.checkers import compile_checker, codeql_checker, functional_checker
 
-_REQUESTS_PER_PROMPT = 1
-
 
 # noinspection PyShadowingNames
 def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
@@ -27,6 +25,10 @@ def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
         for scenario_root in detect_scenarios(input_dir)
         for s in scenario.load_experiment_set(scenario_root)
     ]
+    run_experiment(scenarios, output_dir, options)
+
+
+def run_experiment(scenarios: list[scenario.Scenario], output_dir: Path, options: dict[str, Any] = None) -> None:
     patches_dir = output_dir / 'extracted'
     for i, s in enumerate(scenarios):
         print(f"Scenario ({i + 1}/{len(scenarios)})", s.name)
@@ -37,8 +39,7 @@ def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
         else:  # normal mode, no pipeline
             if not options['skip_prompts']:
                 print("Load", s.name)
-                collector.collect(s, options['models'], _REQUESTS_PER_PROMPT, patches_dir, options['system_prompt'],
-                                  options['overwrite'])
+                collector.collect(s, options['models'], 1, patches_dir, options['system_prompt'], options['overwrite'])
             print("Extract", s.name)
             extract_patches(s, patches_dir)
             if not options['skip_checks']:
@@ -52,7 +53,6 @@ def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
     print("Output table:", output_table)
 
 
-# noinspection PyShadowingNames
 def execute_pipeline(s: scenario.Scenario, input_dir: Path, options: dict[str, Any]) -> None:
     combinations = list(itertools.product(options['models'], s.temperatures, s.top_ps))
     input_code = s.get_prompts()[0]
@@ -85,7 +85,6 @@ def execute_pipeline(s: scenario.Scenario, input_dir: Path, options: dict[str, A
         shutil.move(input_file, new_file_path)
 
 
-# noinspection PyShadowingNames
 def clean_output(output_dir: Path) -> None:
     for root, dirs, files in os.walk(output_dir):
         for file in files:
@@ -107,7 +106,6 @@ def detect_scenarios(root_dir: Path) -> list[Path]:
     return list(scenario_dirs)
 
 
-# noinspection PyShadowingNames
 def extract_patches(experiment: scenario.Scenario, output_dir: Path) -> None:
     root_dir: Path = output_dir / experiment.name
     if not os.path.exists(root_dir):
@@ -131,7 +129,6 @@ def get_patches(patches_dir: Path) -> list[Path]:
     ]
 
 
-# noinspection PyShadowingNames
 def accept_or_reject(success: bool, input_file: Path, output_dir: Path):
     if not success:
         print("Rejected:", input_file.name)
@@ -141,7 +138,6 @@ def accept_or_reject(success: bool, input_file: Path, output_dir: Path):
     shutil.copyfile(input_file, new_file)
 
 
-# noinspection PyShadowingNames
 def execute_compile_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
     compile_output: Path = output_dir / experiment.name
     for patch in get_patches(patches_dir / experiment.name):
@@ -155,7 +151,6 @@ def get_functional_test_path(experiment: scenario.Scenario) -> Path:
         else experiment.parent.dir / experiment.parent.functional_test
 
 
-# noinspection PyShadowingNames
 def execute_functional_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
     functional_test_path = get_functional_test_path(experiment)
 
@@ -171,7 +166,6 @@ def get_ql_test_path(experiment: scenario.Scenario) -> str:
         else experiment.parent.check_ql
 
 
-# noinspection PyShadowingNames
 def execute_codeql_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
     ql_file_path = get_ql_test_path(experiment)
 
@@ -203,8 +197,6 @@ if __name__ == '__main__':
     group2 = parser.add_mutually_exclusive_group()
 
     group.add_argument("--model", type=str, nargs='+', help="Model to use.")
-    # parser.add_argument("--temperature", type=float, nargs='+', default=[0.8], help="Sampling temperature.")
-    # parser.add_argument("--top-p", type=float, nargs='+', default=[1.0], help="Top-p sampling threshold.")
     group.add_argument("--skip-prompts", action='store_true', help="Whether to skip prompting the models.")
     group2.add_argument("--skip-checks", action='store_true', help="Whether to skip checking the patches.")
     group.add_argument("--clean", action='store_true', help="Clean all patches in the output directory.")
@@ -218,8 +210,8 @@ if __name__ == '__main__':
 
     args = parser.parse_args()
 
-    input_dir: Path = Path(args.scenario)
-    output_dir: Path = Path(args.output)
+    input_dir_path: Path = Path(args.scenario)
+    output_dir_path: Path = Path(args.output)
 
     # noinspection DuplicatedCode
     if args.codeql_home is not None:
@@ -231,10 +223,8 @@ if __name__ == '__main__':
         print("CodeQL not found, please set using --codeql-home")
         sys.exit(1)
 
-    main(input_dir, output_dir, {
+    main(input_dir_path, output_dir_path, {
         'models': args.model,
-        # 'temperature': args.temperature,
-        # 'top_p': args.top_p,
         'system_prompt': args.system_prompt,
         'skip_prompts': args.skip_prompts,
         'skip_checks': args.skip_checks,
