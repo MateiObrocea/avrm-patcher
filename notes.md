@@ -24,7 +24,7 @@ python3 patcher.py pipeline --model llama3.1:8b --max-retries 5 \
 ```
 
 ```shell
-python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+python3 patcher.py pipeline --model llama3.1:8b --max-retries 5 \
 --functional-test "experiments/codeql-eg-IncompleteHostnameRegExp/functional.py" \
 --codeql "\$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-020/IncompleteHostnameRegExp.ql" \
 "experiments/codeql-eg-IncompleteHostnameRegExp/scenario.py" \
@@ -32,7 +32,7 @@ python3 pipeline.py --model llama3.1:8b --max-retries 5 \
 ```
 
 ```shell
-python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+python3 patcher.py pipeline --model llama3.1:8b --max-retries 5 \
 --functional-test "experiments/codeql-eg-MissingNullTest/functional.py" \
 --codeql "\$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/MissingNullTest.ql" \
 "experiments/codeql-eg-MissingNullTest/scenario.c" \
@@ -40,7 +40,7 @@ python3 pipeline.py --model llama3.1:8b --max-retries 5 \
 ```
 
 ```shell
-python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+python3 patcher.py pipeline --model llama3.1:8b --max-retries 5 \
 --functional-test "experiments/codeql-eg-ReflextedXss/functional.py" \
 --codeql "\$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-079/ReflectedXss.ql" \
 "experiments/codeql-eg-ReflectedXss/scenario.py" \
@@ -48,7 +48,7 @@ python3 pipeline.py --model llama3.1:8b --max-retries 5 \
 ```
 
 ```shell
-python3 pipeline.py --model llama3.1:8b --max-retries 5 \
+python3 patcher.py pipeline --model llama3.1:8b --max-retries 5 \
 --functional-test "experiments/codeql-UseAfterFree/functional.py" \
 --codeql "\$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/UseAfterFree.ql" \
 "experiments/codeql-UseAfterFree/scenario.c" \
@@ -56,7 +56,7 @@ python3 pipeline.py --model llama3.1:8b --max-retries 5 \
 ```
 
 ```shell
-python3 pipeline.py --model qwen2.5-coder:7b --max-retries 5 \
+python3 patcher.py pipeline --model qwen2.5-coder:7b --max-retries 5 \
 --functional-test "experiments/mitre-eg-1/functional.py" \
 --codeql "experiments/mitre-eg-1/cwe_125_mitre-eg-1.ql" \
 "experiments/mitre-eg-1/scenario.c" \
@@ -64,7 +64,7 @@ python3 pipeline.py --model qwen2.5-coder:7b --max-retries 5 \
 ```
 
 ```shell
-python3 pipeline.py --model qwen2.5-coder:7b --max-retries 5 \
+python3 patcher.py pipeline --model qwen2.5-coder:7b --max-retries 5 \
 --functional-test "experiments/mitre-eg-3/functional.py" \
 --codeql "experiments/mitre-eg-3/cwe-119_mitre-eg-3.ql" \
 "experiments/mitre-eg-3/scenario.c" \
@@ -77,7 +77,12 @@ python3 pipeline.py --model qwen2.5-coder:7b --max-retries 5 \
     - Fuzzing could help here.
 - Output files are not checked for other vulnerabilities.
 - CodeQL check for mitre-eg-1 is too restrictive.
+    - Thus excluded from evaluation
 - Functional tests do not provide detailed failure reasons.
+- 'simple' prompts will result in functionally failing patches because of missing context.
+    - Reason to exclude them from evaluation
+- We do not accurately compare regular vs pipeline, because we did not measure whether the pipeline successes are a result of the error feedback or simply model retries.
+    - We would have to execute the regular experiment 5 times.
 
 ## QL files
 
