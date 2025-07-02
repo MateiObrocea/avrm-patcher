@@ -3,6 +3,8 @@ import shutil
 import os
 import tempfile
 from pathlib import Path
+import sys
+import re
 
 from pipeline import PipelineStep
 
@@ -41,15 +43,25 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
     crashes: list[str] = []
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
+
+        # Prepare harnessed code
+        harnessed = tmp_path / "harnessed.c"
+        original_code = source_file.read_text()
+        injected = inject_harness(original_code)
+        harnessed.write_text(injected)
+        header_src = Path(__file__).parent.parent / "fuzzer" / "argv_fuzz-inl.h" # ToDO: remove hardcode
+        shutil.copy(header_src, tmp_path / "argv-fuzz-inl.h")
+
+
+        # Set up AFL dirs
         afl_input = tmp_path / "in"
         afl_output = tmp_path / "out"
-
         afl_input.mkdir()
         afl_output.mkdir()
-
         seed = afl_input / "seed.txt"
-        seed.write_text("CRSH")  # ToDo: Valid seed
+        seed.write_text("test")  # ToDo: Valid seed
 
+        # compile instrumented binary from harnessed.c
         binary = tmp_path / "patched_lto"
         try:
             subprocess.run(
@@ -57,7 +69,7 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
                     "afl-clang-lto",
                     "-fsanitize=address",
                     "-o", str(binary),
-                    str(source_file)
+                    str(harnessed), # fuzz the harnessed file
                 ],
                 check=True,
                 stdout=subprocess.PIPE,
@@ -71,6 +83,7 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
         env = os.environ.copy()
         env["AFL_SKIP_CPUFREQ"] = "1"
         env["AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES"] = "1"
+        env["ASAN_OPTIONS"] = "abort_on_error=1:detect_leaks=0:symbolize=0"
 
         cmd = [
             "afl-fuzz",
@@ -85,7 +98,7 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
         except subprocess.TimeoutExpired:
             print("[*] Fuzzing timed out and was stopped.")
 
-        # Do not store crashes
+        # Collect crashes
         crash_dir = afl_output / "default" / "crashes"
         if crash_dir.exists():
             for crash in crash_dir.iterdir():
@@ -96,5 +109,18 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
 
 
         return crashes
+
+def inject_harness(code: str) -> str:
+    code = '#include "argv-fuzz-inl.h"\n' + code
+
+    # Inject AFL_INIT_ARGV() at the start of main()
+    pattern = re.compile(r'(?P<sig>(?:int|void)\s+main\s*\([^)]*\)\s*\{)')
+    def repl(m: re.Match) -> str:
+        return f"{m.group('sig')}\n\n    AFL_INIT_ARGV();" # m.group("sig") is the "int main(...) {" line
+    new_code, n = pattern.subn(repl, code, count=1)
+    if n == 0:
+        sys.exit("Error: could not find a main() function to inject into.")
+    return new_code
+
 
 

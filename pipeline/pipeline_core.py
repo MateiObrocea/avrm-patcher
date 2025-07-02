@@ -69,11 +69,6 @@ class Pipeline:
                     continue
                 else:
                     patches[idx] = patch
-
-                    if self.fuzz:
-                        from fuzzer.inject_harness import inject_harness
-                        patch = inject_harness(patch)
-
                     with open(output_files[idx], "w") as o:
                         o.write(patch)
 
@@ -115,7 +110,6 @@ if __name__ == '__main__':
     # Local import to prevent circular import
     from pipeline import executor, extractor, PipelineStep
     from checkers import CodeQLCheck, CompileCheck, FunctionalCheck, codeql_checker, FuzzerCheck
-    from fuzzer.inject_harness import inject_harness
 
     parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
     parser.add_argument("input", help="Path to the input file.")
