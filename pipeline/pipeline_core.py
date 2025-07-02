@@ -162,6 +162,9 @@ if __name__ == '__main__':
             sys.exit(1)
 
     if args.fuzz:
-        pipeline.add_step(FuzzerCheck(timeout=args.fuzz_timeout))
+        if Path(args.input).suffix == ".c":
+            pipeline.add_step(FuzzerCheck(timeout=args.fuzz_timeout))
+        else:
+            print(f"Skipping fuzz step: `{Path(args.input).name}` is not a .c file")
 
     pipeline.execute(input_files=[Path(args.input)], output_files=[Path(args.output)])
