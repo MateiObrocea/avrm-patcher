@@ -14,6 +14,7 @@ class Pipeline:
         self.top_p: float = kwargs.get('top_p', 1.0)
         self.config: dict[str, Any] = kwargs
         self.steps: list['PipelineStep'] = []
+        self.fuzz = kwargs.get('fuzz', False)
 
     def add_step(self, step: 'PipelineStep'):
         """
@@ -68,8 +69,14 @@ class Pipeline:
                     continue
                 else:
                     patches[idx] = patch
+
+                    if self.fuzz:
+                        from fuzzer.inject_harness import inject_harness
+                        patch = inject_harness(patch)
+
                     with open(output_files[idx], "w") as o:
                         o.write(patch)
+
 
             new_stages = self._iterate_steps(finished, output_files, patches, code_inputs)
             for idx, (success, prompt) in enumerate(new_stages):
@@ -108,6 +115,7 @@ if __name__ == '__main__':
     # Local import to prevent circular import
     from pipeline import executor, extractor, PipelineStep
     from checkers import CodeQLCheck, CompileCheck, FunctionalCheck, codeql_checker, FuzzerCheck
+    from fuzzer.inject_harness import inject_harness
 
     parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
     parser.add_argument("input", help="Path to the input file.")
@@ -135,6 +143,7 @@ if __name__ == '__main__':
         system_prompt=args.system_prompt,
         temperature=args.temperature,
         top_p=args.top_p,
+        fuzz=args.fuzz
     )
 
     pipeline.add_step(CompileCheck())
