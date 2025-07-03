@@ -1,5 +1,6 @@
 import subprocess
 import shutil
+import sys
 import os
 import tempfile
 from pathlib import Path
@@ -69,9 +70,11 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
             subprocess.run(
                 [
                     "afl-clang-lto",
-                    "-fsanitize=address",
+                    "-fsanitize=address",  # ASAN
+                    "-fno-omit-frame-pointer",  # Needed for symbolized output
+                    "-g",  # Enable debug information
                     "-o", str(binary),
-                    str(harnessed), # fuzz the harnessed file
+                    str(harnessed),  # fuzz the harnessed file
                 ],
                 check=True,
                 stdout=subprocess.PIPE,
@@ -89,6 +92,7 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
 
         cmd = [
             "afl-fuzz",
+            "-t", "2000",
             "-i", str(afl_input),
             "-o", str(afl_output),
             "--", str(binary)
@@ -103,27 +107,94 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
         # Collect crashes
         crash_dir = afl_output / "default" / "crashes"
         if crash_dir.exists():
-            for crash in crash_dir.iterdir():
+            for crash in list(crash_dir.iterdir())[:3]:  # At most 3 crashes
+                if crash.name.startswith("README"):
+                    continue
                 raw = crash.read_bytes()
                 text = raw.decode("utf-8", errors="replace")
-                crashes.append(text)
-            shutil.rmtree(crash_dir)
 
+                env["ASAN_OPTIONS"] = "abort_on_error=1:detect_leaks=0:symbolize=1"
+                env["ASAN_SYMBOLIZER_PATH"] = "/usr/bin/llvm-symbolizer"
+
+                try:
+                    result = subprocess.run(
+                        [str(binary)],
+                        input=raw,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        timeout=2,
+                        env=env
+                    )
+                    stderr_output = result.stderr.decode(errors="replace")
+                    crash_info = extract_crash_summary(stderr_output)
+                except subprocess.TimeoutExpired:
+                    crash_info = "[!] Replay timeout during crash reproduction."
+
+                snippet = text.replace("\n", "\\n")
+                full_entry = f"Input: {snippet}\nContext: {crash_info.strip()}"
+                crashes.append(full_entry)
+
+            shutil.rmtree(crash_dir)
 
         return crashes
 
+
+def extract_crash_summary(stderr_output: str) -> str:
+    """
+    Extract the ASan crash report header and the following lines (e.g., 10 lines).
+    """
+    lines = stderr_output.splitlines()
+    for i, line in enumerate(lines):
+        if re.match(r"==\d+==ERROR:", line):
+            # Grab this line + next 10 lines or until empty line
+            snippet = [line]
+            for next_line in lines[i + 1:i + 11]:
+                if not next_line.strip():
+                    break
+                snippet.append(next_line)
+            return "\n".join(snippet)
+
+    # fallback to old behavior
+    match = re.search(r"Segmentation fault.*|Aborted.*|SIG[A-Z]+.*", stderr_output)
+    if match:
+        return match.group(0)
+
+    return stderr_output.strip().splitlines()[:2][0] if stderr_output else "[No crash context]"
+
+
 def inject_harness(code: str) -> str | None:
-    code = '#include "argv-fuzz-inl.h"\n' + code
+    code_with_include = '#include "argv-fuzz-inl.h"\n' + code
 
-    # Inject AFL_INIT_ARGV() at the start of main()
-    pattern = re.compile(r'(?P<sig>(?:int|void)\s+main\s*\([^)]*\)\s*\{)')
-    def repl(m: re.Match) -> str:
-        return f"{m.group('sig')}\n\n    AFL_INIT_ARGV();" # m.group("sig") is the "int main(...) {" line
-    new_code, n = pattern.subn(repl, code, count=1)
-    if n == 0:
-        print("Error: could not find a main() function to inject into.")
+    # Pattern to find any main function signature
+    main_pattern = re.compile(r'(?:int|void)\s+main\s*\([^)]*\)\s*\{')
+
+    # Pattern to find main with argv-style signature
+    argv_main_pattern = re.compile(
+        r'(?:int|void)\s+main\s*\(\s*int\s+\w+\s*,\s*char\s*\*{1,2}\s*\w+\s*(?:,\s*char\s*\*{1,2}\s*\w+\s*)?\)\s*\{'
+    )
+
+    # Check if main exists at all
+    if not main_pattern.search(code):
+        # No main function found
         return None
-    return new_code
+
+    # Check if main with argv-style signature exists
+    def repl(m: re.Match) -> str:
+        return f"{m.group(0)}\n\n    AFL_INIT_ARGV();"
+
+    if argv_main_pattern.search(code):
+        # Inject harness only into argv-style main
+        new_code, n = argv_main_pattern.subn(repl, code_with_include, count=1)
+        if n > 0:
+            return new_code
+        else:
+            # This should not happen, but fall back to the original code with include
+            return code_with_include
+
+    # main exists but not argv-style → return original code unmodified (no injection)
+    return code
 
 
-
+if __name__ == '__main__':
+    input_file = Path(sys.argv[1])
+    print(fuzz_with_afl_lto(input_file, afl_timeout=10))

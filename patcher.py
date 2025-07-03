@@ -30,6 +30,9 @@ def main():
     elif application == "experiment":
         experiment_path = project_root / "experiment" / "experiment_core.py"
         subprocess.run([sys.executable, str(experiment_path)] + args, env=env)
+    elif application == 'fuzz':
+        fuzz_path = project_root / "pipeline" / "checkers" / "fuzzer_checker.py"
+        subprocess.run([sys.executable, str(fuzz_path)] + args, env=env)
     else:
         print(f"Unknown application: {application}", file=sys.stderr)
         print("Available applications: pipeline, experiment", file=sys.stderr)
