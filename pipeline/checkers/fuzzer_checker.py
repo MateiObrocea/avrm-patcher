@@ -62,7 +62,21 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
         afl_input.mkdir()
         afl_output.mkdir()
         seed = afl_input / "seed.txt"
-        seed.write_text("test")  # ToDo: Valid seed
+        seed.write_text("AAA BBB CCC")
+
+        # Extract string literals as additional seeds
+        string_literals = extract_and_split_string_literals(original_code)
+        # Write unique string literals as seeds
+        seen = set()
+        for i, literal in enumerate(string_literals):
+            # Filter empty or too short literals
+            if not literal or len(literal) < 4:
+                continue
+            if literal in seen:
+                continue
+            seen.add(literal)
+            seed_file = afl_input / f"seed_str_{i}.txt"
+            seed_file.write_text(literal)
 
         # compile instrumented binary from harnessed.c
         binary = tmp_path / "patched_lto"
@@ -170,12 +184,13 @@ def inject_harness(code: str) -> str | None:
 
     # Pattern to find main with argv-style signature
     argv_main_pattern = re.compile(
-        r'(?:int|void)\s+main\s*\(\s*int\s+\w+\s*,\s*char\s*\*{1,2}\s*\w+\s*(?:,\s*char\s*\*{1,2}\s*\w+\s*)?\)\s*\{'
+        r'(?:int|void)\s+main\s*\(\s*int\s+\w+\s*,\s*char\s*\*\s*\*?\s*\w+\s*(?:\[\s*])?\s*\)\s*\{'
     )
 
     # Check if main exists at all
     if not main_pattern.search(code):
         # No main function found
+        print("[-] No main() function found in the source code.")
         return None
 
     # Check if main with argv-style signature exists
@@ -186,15 +201,33 @@ def inject_harness(code: str) -> str | None:
         # Inject harness only into argv-style main
         new_code, n = argv_main_pattern.subn(repl, code_with_include, count=1)
         if n > 0:
+            print("[+] Injected harness into main() with argv-style signature.")
             return new_code
         else:
             # This should not happen, but fall back to the original code with include
             return code_with_include
 
     # main exists but not argv-style → return original code unmodified (no injection)
+    print("[+] No harness needed, main() has no argv-style signature.")
     return code
+
+
+def extract_and_split_string_literals(code: str) -> list[str]:
+    # Matches C-style string literals (basic, does not handle escaped quotes)
+    seeds = set()
+    for match in re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', code):
+        literal = match.strip()
+        if not literal:
+            continue
+        # Split on whitespace
+        seeds.add(literal)
+        # args = literal.split()
+        # if args:
+        #     for arg in args:
+        #         seeds.add(arg)
+    return list(seeds)
 
 
 if __name__ == '__main__':
     input_file = Path(sys.argv[1])
-    print(fuzz_with_afl_lto(input_file, afl_timeout=10))
+    print(fuzz_with_afl_lto(input_file, afl_timeout=20))

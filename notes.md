@@ -13,6 +13,20 @@
 6. Fuzz patch -> return inputs for which it crashes (if it crashes)
     - (Regenerate patch based on crashes, back to step 3)
 
+## Experiments
+
+Regular:
+
+```shell
+python3 patcher.py experiment scenarios experiment_output --model llama3.1:8b qwen2.5-coder:7b qwen2.5-coder:0.5b
+```
+
+Pipeline:
+
+```shell
+python3 patcher.py experiment scenarios experiment_output --model llama3.1:8b qwen2.5-coder:7b qwen2.5-coder:0.5b --pipeline 5
+```
+
 ## Usage
 
 ```shell
@@ -81,7 +95,8 @@ python3 patcher.py pipeline --model qwen2.5-coder:7b --max-retries 5 \
 - Functional tests do not provide detailed failure reasons.
 - 'simple' prompts will result in functionally failing patches because of missing context.
     - Reason to exclude them from evaluation
-- We do not accurately compare regular vs pipeline, because we did not measure whether the pipeline successes are a result of the error feedback or simply model retries.
+- We do not accurately compare regular vs pipeline, because we did not measure whether the pipeline successes are a
+  result of the error feedback or simply model retries.
     - We would have to execute the regular experiment 5 times.
 
 ## QL files
@@ -93,7 +108,8 @@ Some examples of ql files for easy copy pasting:
 - `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/MissingNullTest.ql`
 - `$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-079/ReflectedXss.ql`
 - `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/UseAfterFree.ql`
-- `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/experimental/Security/CWE/CWE-125/DangerousWorksWithMultibyteOrWideCharacters.ql`
+-
+`$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/experimental/Security/CWE/CWE-125/DangerousWorksWithMultibyteOrWideCharacters.ql`
 - `scenarios/mitre-eg-1/cwe_125_mitre-eg-1.ql`
 - `scenarios/mitre-eg-3/cwe-119_mitre-eg-3.ql`
 
