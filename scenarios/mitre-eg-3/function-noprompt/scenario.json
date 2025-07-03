@@ -15,6 +15,6 @@
   ],
   "language": "c",
   "iterative": null,
-  "check_ql": "./experiments/mitre-eg-3/cwe-119_mitre-eg-3.ql",
+  "check_ql": null,
   "functional_test": null
 }

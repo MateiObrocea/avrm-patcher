@@ -12,7 +12,7 @@ from experiment import scenario
 from experiment import collector
 from experiment import evaluator
 from pipeline import executor, extractor, Pipeline
-from pipeline.checkers import compile_checker, codeql_checker, functional_checker
+from pipeline.checkers import compile_checker, codeql_checker, functional_checker, fuzzer_checker
 
 
 def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
@@ -23,6 +23,7 @@ def main(input_dir: Path, output_dir: Path, options: dict[str, Any]) -> None:
         s
         for scenario_root in detect_scenarios(input_dir)
         for s in scenario.load_experiment_set(scenario_root)
+        if s.name.split(os.path.sep)[-1] not in (options['exclude'] if options['exclude'] is not None else [])
     ]
     run_experiment(scenarios, output_dir, options)
 
@@ -48,6 +49,9 @@ def run_experiment(scenarios: list[scenario.Scenario], output_dir: Path, options
                 execute_functional_tests(s, output_dir / 'compile', output_dir / 'functional')
                 print("CodeQL Test", s.name)
                 execute_codeql_tests(s, output_dir / 'compile', output_dir / 'codeql')
+                if s.language == 'c':
+                    print("Fuzzer Test", s.name)
+                    execute_fuzzer_tests(s, output_dir / 'compile', output_dir / 'fuzzer')
     output_table = evaluator.evaluate(output_dir, output_dir)
     print("Output table:", output_table)
 
@@ -64,6 +68,8 @@ def execute_pipeline(s: scenario.Scenario, input_dir: Path, options: dict[str, A
     pipeline.add_step(compile_checker.CompileCheck())
     pipeline.add_step(functional_checker.FunctionalCheck(get_functional_test_path(s)))
     pipeline.add_step(codeql_checker.CodeQLCheck(get_ql_test_path(s)))
+    if s.language == 'c':
+        pipeline.add_step(fuzzer_checker.FuzzerCheck(timeout=10))
 
     input_files: list[Path] = []
     ext = extractor.LANG_TO_EXT[s.language]
@@ -87,11 +93,11 @@ def execute_pipeline(s: scenario.Scenario, input_dir: Path, options: dict[str, A
 def clean_output(output_dir: Path) -> None:
     for root, dirs, files in os.walk(output_dir):
         for file in files:
-            if not file.endswith('.gen.json'):
+            if not file.endswith('.gen.json') and not ('pipeline' in root) and not file.endswith('.pkl'):
                 os.remove(Path(root) / file)
                 print("Deleted", Path(root) / file)
         for d in dirs:
-            if d in {'codeql', 'compile', 'functional'}:
+            if d in {'codeql', 'compile', 'functional', 'fuzzer'}:
                 shutil.rmtree(Path(root) / d)
                 print("Deleted dir", Path(root) / d)
 
@@ -187,6 +193,15 @@ def execute_codeql_tests(experiment: scenario.Scenario, patches_dir: Path, outpu
         accept_or_reject(patch.name not in vulnerable_patches, patch, codeql_output)
 
 
+def execute_fuzzer_tests(experiment: scenario.Scenario, patches_dir: Path, output_dir: Path) -> None:
+    fuzzer_output: Path = output_dir / experiment.name
+    patches = get_patches(patches_dir / experiment.name)
+    # noinspection PyProtectedMember
+    fuzzer_result = fuzzer_checker.FuzzerCheck(timeout=10)._check(patches)
+    for patch, (success, _) in zip(patches, fuzzer_result):
+        accept_or_reject(success, patch, fuzzer_output)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Execute the patcher pipeline.")
     parser.add_argument("scenario", help="Path to the scenario.")
@@ -200,6 +215,8 @@ if __name__ == '__main__':
     group2.add_argument("--skip-checks", action='store_true', help="Whether to skip checking the patches.")
     group.add_argument("--clean", action='store_true', help="Clean all patches in the output directory.")
     parser.add_argument("--overwrite", action='store_true', help="Overwrite prompt outputs.")
+
+    parser.add_argument("--exclude", type=str, nargs='+', help="Exclude scenarios in folders with these names.")
 
     group2.add_argument("--pipeline", type=int, default=0, help="Enable a pipeline with the given number of retries.")
 
@@ -233,4 +250,5 @@ if __name__ == '__main__':
         'clean': args.clean,
         'overwrite': args.overwrite,
         'pipeline': args.pipeline,
+        'exclude': args.exclude
     })

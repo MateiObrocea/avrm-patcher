@@ -15,6 +15,6 @@
   ],
   "language": "c",
   "iterative": true,
-  "check_ql": "./experiments/mitre-eg-3/cwe-119_mitre-eg-3.ql",
+  "check_ql": "./scenarios/mitre-eg-3/cwe-119_mitre-eg-3.ql",
   "functional_test": "functional.py"
 }

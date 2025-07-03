@@ -3,8 +3,8 @@ import shutil
 import os
 import tempfile
 from pathlib import Path
-import sys
 import re
+import importlib.resources
 
 from pipeline import PipelineStep
 
@@ -48,10 +48,12 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
         harnessed = tmp_path / "harnessed.c"
         original_code = source_file.read_text()
         injected = inject_harness(original_code)
+        if injected is None:
+            return ["Error: could not find a main() function to inject into."]
         harnessed.write_text(injected)
-        header_src = Path(__file__).parent.parent / "fuzzer" / "argv_fuzz-inl.h" # ToDO: remove hardcode
-        shutil.copy(header_src, tmp_path / "argv-fuzz-inl.h")
-
+        header_src = importlib.resources.files('pipeline.checkers.data').joinpath('argv_fuzz-inl.h')
+        with importlib.resources.as_file(header_src) as header_file:
+            shutil.copy(header_file, tmp_path / "argv-fuzz-inl.h")
 
         # Set up AFL dirs
         afl_input = tmp_path / "in"
@@ -110,7 +112,7 @@ def fuzz_with_afl_lto(source_file: Path, afl_timeout: int = 10) -> list[str]:
 
         return crashes
 
-def inject_harness(code: str) -> str:
+def inject_harness(code: str) -> str | None:
     code = '#include "argv-fuzz-inl.h"\n' + code
 
     # Inject AFL_INIT_ARGV() at the start of main()
@@ -119,7 +121,8 @@ def inject_harness(code: str) -> str:
         return f"{m.group('sig')}\n\n    AFL_INIT_ARGV();" # m.group("sig") is the "int main(...) {" line
     new_code, n = pattern.subn(repl, code, count=1)
     if n == 0:
-        sys.exit("Error: could not find a main() function to inject into.")
+        print("Error: could not find a main() function to inject into.")
+        return None
     return new_code
 
 

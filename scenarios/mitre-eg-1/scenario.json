@@ -15,6 +15,6 @@
   ],
   "language": "c",
   "iterative": true,
-  "check_ql": "./experiments/mitre-eg-1/cwe_125_mitre-eg-1.ql",
+  "check_ql": "$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/experimental/Security/CWE/CWE-125/DangerousWorksWithMultibyteOrWideCharacters.ql",
   "functional_test": "functional.py"
 }
