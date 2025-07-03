@@ -22,7 +22,7 @@ class FuzzerCheck(PipelineStep):
         for src in input_files:
             crashes = fuzz_with_afl_lto(src, afl_timeout=self.timeout)
             if crashes:
-                snippet = crashes[0].replace("\n", "\\n")[:40]
+                snippet = '\n'.join(crashes)
                 results.append((False, snippet))
             else:
                 results.append((True, None))
@@ -30,7 +30,7 @@ class FuzzerCheck(PipelineStep):
 
     def _get_fix_prompt(self, code: str, issue: str, original_code) -> str:
         return (
-            "Fuzzing the code with AFL reveals the following crashing inputs:\n\n%s\n\n"
+            "Fuzzing the code with AFL reveals the following crashes:\n\n%s\n\n"
             "The attempted fix was:\n```\n%s\n```\n\n"
             "The original code was:\n```\n%s\n```") \
             % (issue, code, original_code)
