@@ -8,3 +8,5 @@ func_timeout~=4.3.5
 matplotlib~=3.10.3
 func_timeout~=4.3.5
 seaborn~=0.13.2
+func_timeout~=4.3.5
+numpy~=2.3.0
