@@ -9,25 +9,65 @@
 4. Test patch (python or c compiler)
     - (Regenerate patch based on error, back to step 3)
 5. Test patch (codeql) -> get vulnerabilities / functional issues
-    - (Regenerate patch based on issues, back to step 3)
+    - (Regenerate patch based on vulnerabilities, back to step 3)
 6. Fuzz patch -> return inputs for which it crashes (if it crashes)
     - (Regenerate patch based on crashes, back to step 3)
 
+## Requirements
+
+**Python3**
+
+- Generate venv:
+    - `python3 -m venv .venv`.
+    - `source .venv/bin/activate`.
+- Install packages:
+    - `pip install -r requirements.txt`.
+
+**Ollama**
+
+- [Download Ollama](https://ollama.com/download).
+- Pull models:
+    - `ollama pull llama3.1:8b qwen2.5-coder:7b qwen2.5-coder:0.5b`.
+
+**CodeQL**
+
+- [Download codeql-cli](https://github.com/github/codeql/tags).
+- Recommended: install at `/usr/local/codeql`.
+  - This application also supports custom locations with `--codeql-home`.
+
+**AFL++**
+
+- Install AFL++:
+  - `sudp apt install afl++`.
+- Install LLVM, Clang with LTO:
+  - `sudo apt install clang llvm`.
+  - Ensure `ld` or `lld` is installed.
+  - Ensure `llvm-symbolizer` is located at `/usr/bin/llvm-symbolizer`.
+    - (`which llvm-symbolizer`).
+  - If debug symbols are missing: `sudo apt install libc6-dbg`.
+
+
 ## Experiments
 
-Regular:
+**Regular approach**
 
 ```shell
-python3 patcher.py experiment scenarios experiment_output --model llama3.1:8b qwen2.5-coder:7b qwen2.5-coder:0.5b
+python3 patcher.py experiment scenarios experiment_output --model llama3.1:8b qwen2.5-coder:7b qwen2.5-coder:0.5b --exclude simple-prompt-1 simple-prompt-2
 ```
 
-Pipeline:
+**Pipeline approach**
 
 ```shell
-python3 patcher.py experiment scenarios experiment_output --model llama3.1:8b qwen2.5-coder:7b qwen2.5-coder:0.5b --pipeline 5
+python3 patcher.py experiment scenarios experiment_output --model llama3.1:8b qwen2.5-coder:7b qwen2.5-coder:0.5b --pipeline 5 --exclude simple-prompt-1 simple-prompt-2
 ```
 
-## Usage
+*Add `--codeql-home` if necessary.*
+
+## Pipeline Usage
+
+
+
+## Scenario Examples
 
 ```shell
 python3 patcher.py pipeline --model llama3.1:8b --max-retries 5 \
@@ -108,12 +148,11 @@ Some examples of ql files for easy copy pasting:
 - `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/MissingNullTest.ql`
 - `$CODEQL_HOME/qlpacks/codeql/python-queries/1.5.0/Security/CWE-079/ReflectedXss.ql`
 - `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/Critical/UseAfterFree.ql`
--
-`$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/experimental/Security/CWE/CWE-125/DangerousWorksWithMultibyteOrWideCharacters.ql`
-- `scenarios/mitre-eg-1/cwe_125_mitre-eg-1.ql`
+- `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/experimental/Security/CWE/CWE-125/DangerousWorksWithMultibyteOrWideCharacters.ql`
+- `scenarios/mitre-eg-1/cwe_125_mitre-eg-1.ql` (Not a good QL query)
 - `scenarios/mitre-eg-3/cwe-119_mitre-eg-3.ql`
 
-## Funny answer for WorldWritable example:
+## Funny answer for DoNotCreateWorldWriteable scenario
 
 ```
 # Bug fixed:
