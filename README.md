@@ -112,7 +112,7 @@ python3 patcher.py pipeline --model llama3.1:8b --max-retries 5 \
 ```shell
 python3 patcher.py pipeline --model qwen2.5-coder:7b --max-retries 5 \
 --functional-test "scenarios/mitre-eg-1/functional.py" \
---codeql "scenarios/mitre-eg-1/cwe_125_mitre-eg-1.ql" \
+--codeql "\$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/experimental/Security/CWE/CWE-125/DangerousWorksWithMultibyteOrWideCharacters.ql" \
 "scenarios/mitre-eg-1/scenario.c" \
 "output/mitre-eg-1-fix.c"
 ```
