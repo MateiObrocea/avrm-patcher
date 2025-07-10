@@ -31,7 +31,7 @@
 
 **CodeQL**
 
-- [Download codeql-cli](https://github.com/github/codeql/tags).
+- [Download codeql-cli](https://github.com/github/codeql-cli-binaries/releases).
 - Recommended: install at `/usr/local/codeql`.
   - This application also supports custom locations with `--codeql-home`.
 
