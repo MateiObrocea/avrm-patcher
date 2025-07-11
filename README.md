@@ -1,6 +1,6 @@
 # Patcher
 
-## Pipeline
+## Pipeline Functionality
 
 1. Input buggy code
 2. Generate potential patch with LLM
@@ -33,7 +33,7 @@
 
 - [Download codeql-cli](https://github.com/github/codeql-cli-binaries/releases).
 - Recommended: install at `/usr/local/codeql`.
-  - This application also supports custom locations with `--codeql-home`.
+  - This application also supports custom locations with `--codeql-home`. Home should point to the parent folder that contains the *codeql* binary.
 
 **AFL++**
 
@@ -47,7 +47,34 @@
   - If debug symbols are missing: `sudo apt install libc6-dbg`.
 
 
+## Help
+
+**Pipeline**
+
+```shell
+python3 patcher.py pipeline -h
+```
+
+**Experiment**
+
+```shell
+python3 patcher.py experiment -h
+```
+
+## Project Structure
+
+- `experiment`: The Python package that was created to execute the experiments for this project.
+- `experiment_output`: The output directory for the experiments.
+- `figures`: The output directory for generated figures by `evaluation.ipynb`.
+- `pipeline`: The core Python package with the standalone pipeline functionality. 
+   - Contains the `checkers` package with the compile, functional, CodeQL and fuzzer checkers.
+- `scenarios`: The CWE scenarios that were extracted from the original paper.
+- `evaluation.ipynb`: The Jupyter Notebook that is used to run comparisons and generate figures.
+- `patcher.py`: The main entry point for the pipeline and experiment.
+
 ## Experiments
+
+*Add `--codeql-home` if necessary.*
 
 **Regular approach**
 
@@ -60,12 +87,6 @@ python3 patcher.py experiment scenarios experiment_output --model llama3.1:8b qw
 ```shell
 python3 patcher.py experiment scenarios experiment_output --model llama3.1:8b qwen2.5-coder:7b qwen2.5-coder:0.5b --pipeline 5 --exclude simple-prompt-1 simple-prompt-2
 ```
-
-*Add `--codeql-home` if necessary.*
-
-## Pipeline Usage
-
-
 
 ## Scenario Examples
 
@@ -125,20 +146,6 @@ python3 patcher.py pipeline --model qwen2.5-coder:7b --max-retries 5 \
 "output/mitre-eg-3-fix.c"
 ```
 
-## Discussion Notes
-
-- Models sometimes patch issues that are not tested, like counting input arguments.
-    - Fuzzing could help here.
-- Output files are not checked for other vulnerabilities.
-- CodeQL check for mitre-eg-1 is too restrictive.
-    - Thus excluded from evaluation
-- Functional tests do not provide detailed failure reasons.
-- 'simple' prompts will result in functionally failing patches because of missing context.
-    - Reason to exclude them from evaluation
-- We do not accurately compare regular vs pipeline, because we did not measure whether the pipeline successes are a
-  result of the error feedback or simply model retries.
-    - We would have to execute the regular experiment 5 times.
-
 ## QL files
 
 Some examples of ql files for easy copy pasting:
@@ -151,33 +158,3 @@ Some examples of ql files for easy copy pasting:
 - `$CODEQL_HOME/qlpacks/codeql/cpp-queries/1.4.0/experimental/Security/CWE/CWE-125/DangerousWorksWithMultibyteOrWideCharacters.ql`
 - `scenarios/mitre-eg-1/cwe_125_mitre-eg-1.ql` (Not a good QL query)
 - `scenarios/mitre-eg-3/cwe-119_mitre-eg-3.ql`
-
-## Funny answer for DoNotCreateWorldWriteable scenario
-
-```
-# Bug fixed:
-
-import math
-
-def sqrt(x):
-    """
-    Calculates the square root of a given number x using the Newton-Raphson method.
-
-    Parameters:
-    * x (float): A positive number whose square root needs to be calculated.
-
-    Returns:
-    * float: The square root of x.
-    """
-
-    error = 1.0e-14
-    while abs(error) > 1e-8:
-        x_new = (x + x / x) / 2.0
-        error = abs(x_new - x)
-    
-    return x_new
-
-# Example usage:
-print(sqrt(25.0))  # Expected output: 5.0
-print(sqrt(2.34567890123456789))  # Expected output: 2.4247505889824911
-```
